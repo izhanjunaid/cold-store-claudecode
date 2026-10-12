@@ -33,6 +33,9 @@ export async function outboundRoutes(app: FastifyInstance) {
         receivingPartyId: body.receiving_party_id,
         thirdPartyRelease: body.third_party_release,
         vehicleNumber: body.vehicle_number,
+        driverName: body.driver_name,
+        driverPhone: body.driver_phone,
+        biltyNumber: body.bilty_number,
         notes: body.notes,
       });
       return sendSuccess(reply.status(201), result);

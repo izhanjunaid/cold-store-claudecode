@@ -64,6 +64,11 @@ export interface StorageReceiptData {
   bookType: string;
   // Marka (goods-identification mark on the bardana/crates)
   marka?: string | null;
+  driverName?: string | null;
+  driverPhone?: string | null;
+  biltyNumber?: string | null;
+  /** Copy labels ("Party", "Driver"...): one labelled page per entry. Omit for a single plain page. */
+  copies?: string[];
 }
 
 export interface TransferAcknowledgmentData {
@@ -97,8 +102,29 @@ export interface DispatchNoteData {
   outboundWeightKg: number | null;
   receivingPartyName: string | null;
   vehicleNumber: string | null;
+  driverName?: string | null;
+  driverPhone?: string | null;
+  biltyNumber?: string | null;
   marka?: string | null;
   operatorName: string;
+  /** Copy labels ("Party", "Driver"...): one labelled page per entry. Omit for a single plain page. */
+  copies?: string[];
+}
+
+/**
+ * Render a template once per copy label and stitch the bodies into one document,
+ * each in its own page. The head (styles) comes from the first render.
+ */
+function renderCopies(render: (copyLabel?: string) => string, copies?: string[]): string {
+  if (!copies?.length) return render();
+  const docs = copies.map((label) => render(label));
+  const bodyOf = (html: string) => html.slice(html.indexOf('<body>') + 6, html.lastIndexOf('</body>'));
+  const first = docs[0]!;
+  return (
+    first.slice(0, first.indexOf('<body>') + 6) +
+    docs.map((d) => `<div class="gp-copy">${bodyOf(d)}</div>`).join('') +
+    '</body></html>'
+  );
 }
 
 let _template: HandlebarsTemplateDelegate | null = null;
@@ -136,7 +162,7 @@ export function renderStorageReceiptHtml(
   data: StorageReceiptData,
   numberLocale: PdfNumberLocale = DEFAULT_PDF_LOCALE,
 ): string {
-  return getTemplate()({ ...data, numberLocale });
+  return renderCopies((copyLabel) => getTemplate()({ ...data, numberLocale, copyLabel }), data.copies);
 }
 
 export function renderTransferAcknowledgmentHtml(
@@ -200,7 +226,7 @@ export async function renderTransferAcknowledgment(
 }
 
 export function renderDispatchNoteHtml(data: DispatchNoteData): string {
-  return getDispatchNoteTemplate()(data);
+  return renderCopies((copyLabel) => getDispatchNoteTemplate()({ ...data, copyLabel }), data.copies);
 }
 
 export async function renderDispatchNote(data: DispatchNoteData): Promise<Buffer> {

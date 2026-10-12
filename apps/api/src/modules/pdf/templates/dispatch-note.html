@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dispatch Note — {{dispatchNoteNumber}}</title>
+  <title>Outward Gate Pass — {{dispatchNoteNumber}}</title>
   <style>
     /* Urdu font is bundled in the container and mapped via fontconfig (offline; no web fonts). */
 
@@ -132,14 +132,29 @@
     }
     .badge-full { background: #1a5276; color: #fff; }
     .badge-partial { background: #7d6608; color: #fff; }
+
+    /* One page per gate-pass copy (Party / Driver / Office ...). */
+    .gp-copy { break-after: page; }
+    .gp-copy:last-child { break-after: auto; }
+    .copy-label {
+      float: right;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: #1a5276;
+      border: 1px solid #1a5276;
+      padding: 0.5mm 2mm;
+    }
   </style>
 </head>
 <body>
 
   <!-- HEADER -->
   <div class="header">
+    {{#if copyLabel}}<div class="copy-label">{{copyLabel}} copy</div>{{/if}}
     <h1>{{facilityName}}</h1>
-    <div class="subtitle">Cold Storage — {{facilityCity}} | Dispatch Note (ڈسپیچ نوٹ)</div>
+    <div class="subtitle">Cold Storage — {{facilityCity}} | Outward Gate Pass (نکاسی گیٹ پاس)</div>
     <div class="dn-number">{{dispatchNoteNumber}}</div>
   </div>
 
@@ -213,6 +228,18 @@
           <td class="value">{{vehicleNumber}}</td>
         </tr>
         {{/if}}
+        {{#if driverName}}
+        <tr>
+          <td class="label">Driver</td>
+          <td class="value">{{driverName}}{{#if driverPhone}} · {{driverPhone}}{{/if}}</td>
+        </tr>
+        {{/if}}
+        {{#if biltyNumber}}
+        <tr>
+          <td class="label">Bilty No.</td>
+          <td class="value">{{biltyNumber}}</td>
+        </tr>
+        {{/if}}
         <tr>
           <td class="label">Operator</td>
           <td class="value">{{operatorName}}</td>
@@ -272,6 +299,18 @@
         <tr>
           <td class="value">{{vehicleNumber}}</td>
           <td class="label" style="text-align:right">گاڑی نمبر</td>
+        </tr>
+        {{/if}}
+        {{#if driverName}}
+        <tr>
+          <td class="value">{{driverName}}{{#if driverPhone}} · {{driverPhone}}{{/if}}</td>
+          <td class="label" style="text-align:right">ڈرائیور</td>
+        </tr>
+        {{/if}}
+        {{#if biltyNumber}}
+        <tr>
+          <td class="value">{{biltyNumber}}</td>
+          <td class="label" style="text-align:right">بلٹی نمبر</td>
         </tr>
         {{/if}}
         <tr>

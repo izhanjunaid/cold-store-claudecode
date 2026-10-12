@@ -73,4 +73,36 @@ describe('storage-receipt template', () => {
     const html = renderStorageReceiptHtml({ ...SAMPLE, marka: null });
     expect(html).not.toContain('Marka');
   });
+
+  it('is titled as the Inward Gate Pass', () => {
+    expect(renderStorageReceiptHtml(SAMPLE)).toContain('Inward Gate Pass');
+  });
+
+  it('prints one labelled page per copy', () => {
+    const html = renderStorageReceiptHtml({ ...SAMPLE, copies: ['Party', 'Driver', 'Office'] });
+    expect(html.match(/class="gp-copy"/g)).toHaveLength(3);
+    expect(html).toContain('Party copy');
+    expect(html).toContain('Driver copy');
+    expect(html).toContain('Office copy');
+    expect(html.match(/LOT-260410-0001/g)!.length).toBeGreaterThanOrEqual(3);
+    expect(html.match(/<body>/g)).toHaveLength(1);
+  });
+
+  it('renders a single plain page when no copies are given', () => {
+    const html = renderStorageReceiptHtml(SAMPLE);
+    expect(html).not.toContain('class="gp-copy"');
+  });
+
+  it('shows driver, phone and bilty when present, hides them when absent', () => {
+    const withDriver = renderStorageReceiptHtml({
+      ...SAMPLE,
+      driverName: 'Aslam',
+      driverPhone: '0300-1112223',
+      biltyNumber: 'BLT-77',
+    });
+    expect(withDriver).toContain('Aslam');
+    expect(withDriver).toContain('0300-1112223');
+    expect(withDriver).toContain('BLT-77');
+    expect(renderStorageReceiptHtml(SAMPLE)).not.toContain('Bilty');
+  });
 });

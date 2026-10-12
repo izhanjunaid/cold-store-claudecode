@@ -40,4 +40,39 @@ describe('dispatch-note template', () => {
     const html = renderDispatchNoteHtml({ ...SAMPLE, marka: null });
     expect(html).not.toContain('Marka');
   });
+
+  it('is titled as the Outward Gate Pass', () => {
+    expect(renderDispatchNoteHtml(SAMPLE)).toContain('Outward Gate Pass');
+  });
+
+  it('prints one labelled page per copy', () => {
+    const html = renderDispatchNoteHtml({ ...SAMPLE, copies: ['Party', 'Driver', 'Office'] });
+    expect(html.match(/class="gp-copy"/g)).toHaveLength(3);
+    expect(html).toContain('Party copy');
+    expect(html).toContain('Driver copy');
+    expect(html).toContain('Office copy');
+    // the pass number is on every page, not just the first
+    expect(html.match(/DN-260510-0001/g)!.length).toBeGreaterThanOrEqual(3);
+    // exactly one document
+    expect(html.match(/<body>/g)).toHaveLength(1);
+    expect(html.match(/<\/html>/g)).toHaveLength(1);
+  });
+
+  it('renders a single plain page when no copies are given', () => {
+    const html = renderDispatchNoteHtml(SAMPLE);
+    expect(html).not.toContain('class="gp-copy"');
+    expect(html).not.toContain(' copy</div>');
+  });
+
+  it('shows driver, phone and bilty when present', () => {
+    const html = renderDispatchNoteHtml({
+      ...SAMPLE,
+      driverName: 'Aslam',
+      driverPhone: '0300-1112223',
+      biltyNumber: 'BLT-77',
+    });
+    expect(html).toContain('Aslam');
+    expect(html).toContain('0300-1112223');
+    expect(html).toContain('BLT-77');
+  });
 });

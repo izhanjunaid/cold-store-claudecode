@@ -3,12 +3,15 @@
  *
  * Single farmer, single lot, three withdrawals spanning the season:
  *   1. Create party (OPERATOR)
- *   2. Gate inward + lot creation + parchi (SECURITY + OPERATOR)
- *   3. Link gate pass to lot
- *   4. Withdrawal #1 — 200 bags, cash payment, gate cleared
- *   5. Withdrawal #2 — 200 bags, cheque payment, gate cleared
- *   6. Withdrawal #3 — 100 bags FULL, partial payment + manager credit override
- *   7. Ledger review
+ *   2. Gate desk loads for SECURITY
+ *   3. Lot creation + Inward Gate Pass (OPERATOR) — the lot's printed receipt IS the inward pass
+ *   4. SECURITY looks the inward pass up by its number at the gate desk
+ *   5. Withdrawal #1 — 200 bags, cash payment, gate cleared
+ *   6. Withdrawal #2 — 200 bags, cheque payment, gate cleared
+ *   7. Withdrawal #3 — 100 bags FULL, partial payment + manager credit override
+ *   8. Ledger review
+ *
+ * Outward gate clearance is by the Outward Gate Pass number (the dispatch note, DN-…).
  *
  * Captures one screenshot per major UI checkpoint to test-results/season-aslam/.
  */
@@ -52,7 +55,6 @@ test.describe('Muhammad Aslam — full potato season', () => {
     let partyId = '';
     let lotId = '';
     let lotNumber = '';
-    let inwardPassId = '';
 
     const opHeaders = await authHeaders('OPERATOR');
     const mgrHeaders = await authHeaders('MANAGER');
@@ -92,46 +94,16 @@ test.describe('Muhammad Aslam — full potato season', () => {
     });
 
     // ─────────────────────────────────────────────────────────────────────
-    await test.step('02 — gate inward (SECURITY logs LHR-5234)', async () => {
+    await test.step('02 — gate desk loads for SECURITY', async () => {
       await loginAs('SECURITY');
       await page.goto('/gate');
-      await expect(page.getByRole('heading', { name: /gate pass console/i })).toBeVisible({
-        timeout: 15_000,
-      });
-
-      const vehicle = page.locator('input[type="text"]').first();
-      await vehicle.fill(plates.inbound);
-      // Tab to trigger blur uppercase, then fill rest
-      await page.locator('input[placeholder="Ali Khan"]').fill('Khalid Mehmood');
-      await page.locator('input[placeholder="0300-1234567"]').fill('0300-111-2222');
-      await page.locator('input[placeholder*="transporter"]').fill(`TR-2026-${runTag}`);
-
-      await shot(page, '02a-gate-arrival-form.png');
-
-      await Promise.all([
-        page.waitForResponse(
-          (r) => r.url().includes('/v1/gate-passes/inward') && r.request().method() === 'POST',
-        ),
-        page.getByRole('button', { name: /log inward/i }).click(),
-      ]);
-
-      // Wait for the truck to show up in the "Vehicles Currently Inside" list
-      await expect(page.getByText(plates.inbound).first()).toBeVisible({ timeout: 10_000 });
-      await shot(page, '02b-gate-console-with-truck.png');
-
-      // Capture inward pass id via API
-      const list = await request.get(
-        `${API_URL}/v1/gate-passes?vehicle=${plates.inbound}&direction=INWARD&page_size=5`,
-        { headers: opHeaders },
-      );
-      const listJson = await list.json();
-      const passes = listJson.data ?? listJson;
-      inwardPassId = passes[0]?.id;
-      expect(inwardPassId).toBeTruthy();
+      await expect(page.getByRole('heading', { name: /gate desk/i })).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByLabel(/pass number/i)).toBeVisible();
+      await shot(page, '02-gate-desk.png');
     });
 
     // ─────────────────────────────────────────────────────────────────────
-    await test.step('03 — create lot (OPERATOR) + bilingual parchi', async () => {
+    await test.step('03 — create lot (OPERATOR) + Inward Gate Pass', async () => {
       await loginAs('OPERATOR');
       await page.goto('/lots/new');
       await expect(page.getByRole('heading', { name: /new inbound lot/i })).toBeVisible({
@@ -161,6 +133,9 @@ test.describe('Muhammad Aslam — full potato season', () => {
         .locator('textarea[name="weight_dispute_note"]')
         .fill('150 kg shrinkage accepted by farmer at weigh-in.');
       await page.locator('input[name="vehicle_number"]').fill(plates.inbound);
+      await page.locator('input[name="driver_name"]').fill('Khalid Mehmood');
+      await page.locator('input[name="driver_phone"]').fill('0300-111-2222');
+      await page.locator('input[name="bilty_number"]').fill(`TR-2026-${runTag}`);
       await page.locator('select[name="quality_grade_inbound"]').selectOption('A');
       // Inbound 120 days ago — well inside the seeded "Potato Seasonal 2026" window (Mar 1 – Sep 30)
       await page.locator('input[name="inbound_date"]').fill(isoDaysAgo(60));
@@ -204,36 +179,14 @@ test.describe('Muhammad Aslam — full potato season', () => {
     });
 
     // ─────────────────────────────────────────────────────────────────────
-    await test.step('04 — link gate pass to lot', async () => {
-      const linkRes = await request.patch(
-        `${API_URL}/v1/gate-passes/${inwardPassId}/link-lot`,
-        {
-          headers: { ...opHeaders, 'Content-Type': 'application/json' },
-          data: { lot_id: lotId },
-        },
-      );
-      expect(linkRes.ok()).toBeTruthy();
-
-      // Verify the link succeeded server-side
-      const verify = await (
-        await request.get(`${API_URL}/v1/gate-passes/${inwardPassId}`, {
-          headers: opHeaders,
-        })
-      ).json();
-      const linked = verify.data ?? verify;
-      expect(linked.status).toBe('WEIGHING');
-      expect(linked.related_lot_number).toBe(lotNumber);
-
-      // Best-effort UI screenshot — don't fail the test if the polluted dev DB
-      // pushes our pass off the active list (page_size=50).
+    await test.step('04 — SECURITY checks the inward pass at the gate desk', async () => {
       await loginAs('SECURITY');
       await page.goto('/gate');
-      await page
-        .getByText(plates.inbound)
-        .first()
-        .waitFor({ timeout: 5_000 })
-        .catch(() => {});
-      await shot(page, '04-gate-after-link.png');
+      await page.getByLabel(/pass number/i).fill(lotNumber);
+      await page.getByRole('button', { name: /look up/i }).click();
+      await expect(page.getByText(/500 bags received/i)).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByText(plates.inbound).first()).toBeVisible();
+      await shot(page, '04-gate-inward-pass.png');
     });
 
     // ─────────────────────────────────────────────────────────────────────
@@ -373,42 +326,34 @@ test.describe('Muhammad Aslam — full potato season', () => {
       ).json();
       const balanceDueAfterPay = Number((settled.data ?? settled).balance_due_pkr);
 
-      // (f) SECURITY logs the empty truck inward, then clears outward.
-      await loginAs('SECURITY');
+      // (f) The guard checks the Outward Gate Pass (dispatch note) number and lets the
+      // truck out. Only a MANAGER sees the credit override, so the credit scenario
+      // is cleared by the manager.
+      const dispatchNote = (
+        (await (await request.get(`${API_URL}/v1/outbound-events/${outboundId}`, { headers: opHeaders })).json()) as {
+          data: { dispatch_note_number: string };
+        }
+      ).data.dispatch_note_number;
+      expect(dispatchNote).toMatch(/^DN-/);
+
+      await loginAs(opts.creditAuthorize ? 'MANAGER' : 'SECURITY');
       await page.goto('/gate');
-      await expect(page.getByRole('heading', { name: /gate pass console/i })).toBeVisible();
-      await page.locator('input[type="text"]').first().fill(opts.vehicle);
-      await Promise.all([
-        page.waitForResponse(
-          (r) => r.url().includes('/v1/gate-passes/inward') && r.request().method() === 'POST',
-        ),
-        page.getByRole('button', { name: /log inward/i }).click(),
-      ]);
-      await expect(page.getByText(opts.vehicle).first()).toBeVisible({ timeout: 10_000 });
-
-      // For credit-authorize scenario, we need MANAGER on the gate (only manager sees the checkbox).
-      if (opts.creditAuthorize) {
-        await loginAs('MANAGER');
-        await page.goto('/gate');
-        await expect(page.getByText(opts.vehicle).first()).toBeVisible();
-      }
-
-      // Click the Clear Outward button on this vehicle's row
-      const row = page
-        .locator('li')
-        .filter({ hasText: opts.vehicle })
-        .first();
-      await row.getByRole('button', { name: /clear outward/i }).click();
-      await expect(page.getByRole('heading', { name: /clear outward/i })).toBeVisible();
+      await expect(page.getByRole('heading', { name: /gate desk/i })).toBeVisible();
+      await page.getByLabel(/pass number/i).fill(dispatchNote);
+      await page.getByRole('button', { name: /look up/i }).click();
+      await expect(page.getByText(new RegExp(`${opts.bags} bags to go out`, 'i'))).toBeVisible({ timeout: 10_000 });
 
       if (opts.creditAuthorize) {
-        await page.getByLabel(/authorize on credit/i).check();
-        await shot(page, `${opts.shotPrefix}-f-credit-auth-modal.png`);
+        await expect(page.getByText(/UNPAID/)).toBeVisible();
+        await page.getByLabel(/authorise on credit/i).check();
+        await shot(page, `${opts.shotPrefix}-f-credit-auth.png`);
+      } else {
+        await expect(page.getByText(/PAID/).first()).toBeVisible();
       }
 
-      await page.getByRole('button', { name: /^clear outward$/i }).click();
-      // Wait for the success flash OR the modal to disappear
-      await expect(page.getByText(/cleared.*tat|TAT/i).first()).toBeVisible({ timeout: 15_000 });
+      await page.getByLabel(/bags you counted/i).fill(String(opts.bags));
+      await page.getByRole('button', { name: /let truck out/i }).click();
+      await expect(page.getByText(new RegExp(`counted ${opts.bags}`))).toBeVisible({ timeout: 15_000 });
       await shot(page, `${opts.shotPrefix}-g-gate-cleared.png`);
 
       return { invoiceId, invoiceTotal, balanceDueAfterPay };

@@ -75,6 +75,10 @@ export const FacilitySettings = z.object({
   chamber_capacity_warning_pct: z.number().int().min(1).max(100),
   backdating_max_days: z.number().int().min(0).nullable(),
   gst_default_rate: z.number().min(0).max(100),
+  // One page per name is printed on every inward/outward gate pass, each page
+  // labelled with its copy ("Party", "Driver", "Office"...). Edit to match the
+  // facility's paper books.
+  gate_pass_copies: z.array(z.string().trim().min(1).max(30)).min(1).max(6),
   // Month (1–12) the fiscal year starts. Drives the balance-sheet virtual
   // closing (current-year P&L is bounded to this FY; earlier years roll into
   // retained earnings) and the web report period presets. Frozen once anything
@@ -101,6 +105,7 @@ export const DEFAULT_FACILITY_SETTINGS: FacilitySettingsType = {
   // data keeps working — see apps/api/src/test/setup.ts, prisma/seed.ts.
   backdating_max_days: 7,
   gst_default_rate: 18,
+  gate_pass_copies: ['Party', 'Driver', 'Office'],
   fiscal_year_start_month: 7, // July — Pakistan's fiscal year (DEFAULT_FY_START_MONTH in fiscal.ts)
   late_payment_surcharge: { enabled: false, pct_per_month: 2, grace_days: 30 },
   revenue_accrual: { start_date: null },

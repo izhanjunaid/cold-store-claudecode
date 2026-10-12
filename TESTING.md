@@ -43,6 +43,14 @@
 
 ## Test Results by Phase
 
+### Gate pass = inward/outward document (2026-10-11, `feat/gate-pass-documents`)
+Live suite: **227 unit + 817 integration (api, 4 skipped) + 225 unit (web)**, `pnpm build` green.
+- `pdf/templates/{dispatch-note,storage-receipt}.test.ts` — Outward/Inward Gate Pass titles; one `gp-copy` page per configured copy, each labelled, pass number on every page, still one `<html>`; no copies → single plain page; driver/phone/bilty shown only when present.
+- `gate-pass/__tests__/gate-desk.integration.test.ts` (13) — driver fields round-trip on lot and outbound; PDFs get the configured copies and a non-empty commodity; lookup by `DN-`/`LOT-` number; unknown number 404; **losers asserted**: unpaid blocked, PENDING (no invoice) blocked, SECURITY credit attempt 403 and nothing stamped, double exit 409; paid exits with no credit, short count raises the mismatch flag, matching count does not; earlier credit authorisation counts; recent list; unauthenticated 401.
+- `app/(app)/gate/page.test.tsx` (6) — authorises/unpaid banner (`Rs` printed once), unknown number says do not let the truck through, SECURITY has no credit box and sees the API refusal, MANAGER credit exit body, live mismatch hint, inward has no exit button.
+- Browser pass (Haiku subagent, real Next dev + API on a throwaway DB): lot/outbound driver fields, finalize, manager credit exit with count mismatch, reload shows exited, outbound page Gate field, settings copies round-trip, unpaid block (422, still waiting after reload), unknown pass, inward lookup. **Not verified in a browser**: real mouse/keyboard on the gate desk — the automation's pointer/keyboard channel delivered zero events to the page for the whole session (document-level capture listeners confirmed; DOM events worked), so those two steps need one human run. The real PDF renderer also hangs on this dev box, so the copy pages were verified at the HTML level only.
+- `apps/web/e2e/season-aslam.spec.ts` gate steps rewritten to the new desk flow; **not run**.
+
 | Phase | Unit | Integration | E2E | Total | Status |
 |-------|------|-------------|-----|-------|--------|
 | 0 | 14 | 13 | — | 27 | ALL PASS |

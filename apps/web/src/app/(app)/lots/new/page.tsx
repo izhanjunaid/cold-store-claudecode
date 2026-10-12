@@ -52,6 +52,9 @@ const lotSchema = z
     accepted_weight_kg: z.string().min(1, 'Required'),
     weight_dispute_note: z.string(),
     vehicle_number: z.string(),
+    driver_name: z.string(),
+    driver_phone: z.string(),
+    bilty_number: z.string(),
     marka: z.string(),
     quality_grade_inbound: z.string(),
     inbound_date: z.string(),
@@ -78,6 +81,9 @@ const DEFAULTS: LotFormValues = {
   accepted_weight_kg: '',
   weight_dispute_note: '',
   vehicle_number: '',
+  driver_name: '',
+  driver_phone: '',
+  bilty_number: '',
   marka: '',
   quality_grade_inbound: '',
   inbound_date: new Date().toISOString().slice(0, 10),
@@ -234,6 +240,9 @@ export default function LotCreatePage() {
     if (values.declared_weight_kg) payload['declared_weight_kg'] = parseFloat(values.declared_weight_kg);
     if (hasDispute && values.weight_dispute_note) payload['weight_dispute_note'] = values.weight_dispute_note;
     if (values.vehicle_number) payload['vehicle_number'] = values.vehicle_number;
+    if (values.driver_name.trim()) payload['driver_name'] = values.driver_name.trim();
+    if (values.driver_phone.trim()) payload['driver_phone'] = values.driver_phone.trim();
+    if (values.bilty_number.trim()) payload['bilty_number'] = values.bilty_number.trim();
     if (values.marka) payload['marka'] = values.marka;
     if (values.quality_grade_inbound) payload['quality_grade_inbound'] = values.quality_grade_inbound;
     if (values.inbound_date) payload['inbound_date'] = values.inbound_date;
@@ -423,6 +432,29 @@ export default function LotCreatePage() {
                 name="vehicle_number"
                 label="Vehicle number"
                 mask="vehicle"
+                className="xl:col-span-2"
+              />
+              <TextField
+                control={control}
+                name="driver_name"
+                label="Driver name"
+                maxLength={100}
+                className="xl:col-span-2"
+              />
+              <TextField
+                control={control}
+                name="driver_phone"
+                label="Driver phone"
+                placeholder="0300-1234567"
+                maxLength={20}
+                className="xl:col-span-2"
+              />
+              <TextField
+                control={control}
+                name="bilty_number"
+                label="Bilty no."
+                placeholder="Transporter receipt"
+                maxLength={50}
                 className="xl:col-span-2"
               />
               <DateField control={control} name="inbound_date" label="Inbound date" className="xl:col-span-2" />

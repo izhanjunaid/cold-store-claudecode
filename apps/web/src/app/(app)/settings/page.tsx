@@ -29,6 +29,12 @@ function Field({ label, hint, children, className }: { label: string; hint?: str
   );
 }
 
+/** "Party, Driver, Office" -> ["Party","Driver","Office"]; never empty (falls back to the default set). */
+function parseCopies(text: string): string[] {
+  const names = text.split(',').map((n) => n.trim().slice(0, 30)).filter(Boolean).slice(0, 6);
+  return names.length > 0 ? names : ['Party', 'Driver', 'Office'];
+}
+
 export default function SettingsPage() {
   const [facility, setFacility] = useState<FacilityResponseType | null>(null);
   const [commodities, setCommodities] = useState<Commodity[]>([]);
@@ -48,6 +54,7 @@ export default function SettingsPage() {
   const [chamberWarningPct, setChamberWarningPct] = useState('90');
   const [backdatingMaxDays, setBackdatingMaxDays] = useState('');
   const [gstDefaultRate, setGstDefaultRate] = useState('18');
+  const [gatePassCopies, setGatePassCopies] = useState('Party, Driver, Office');
   const [surchargeEnabled, setSurchargeEnabled] = useState(false);
   const [surchargePctPerMonth, setSurchargePctPerMonth] = useState('2');
   const [surchargeGraceDays, setSurchargeGraceDays] = useState('30');
@@ -72,6 +79,7 @@ export default function SettingsPage() {
         setChamberWarningPct(String(f.settings.chamber_capacity_warning_pct ?? 90));
         setBackdatingMaxDays(f.settings.backdating_max_days == null ? '' : String(f.settings.backdating_max_days));
         setGstDefaultRate(String(f.settings.gst_default_rate ?? 18));
+        setGatePassCopies((f.settings.gate_pass_copies ?? ['Party', 'Driver', 'Office']).join(', '));
         setSurchargeEnabled(f.settings.late_payment_surcharge?.enabled ?? false);
         setSurchargePctPerMonth(String(f.settings.late_payment_surcharge?.pct_per_month ?? 2));
         setSurchargeGraceDays(String(f.settings.late_payment_surcharge?.grace_days ?? 30));
@@ -103,6 +111,7 @@ export default function SettingsPage() {
             chamber_capacity_warning_pct: Math.min(100, Math.max(1, Math.floor(Number(chamberWarningPct) || 90))),
             backdating_max_days: backdatingMaxDays.trim() === '' ? null : Math.max(0, Math.floor(Number(backdatingMaxDays) || 0)),
             gst_default_rate: Math.min(100, Math.max(0, Number(gstDefaultRate) || 0)),
+            gate_pass_copies: parseCopies(gatePassCopies),
             late_payment_surcharge: {
               enabled: surchargeEnabled,
               pct_per_month: Math.min(100, Math.max(0, Number(surchargePctPerMonth) || 0)),
@@ -155,6 +164,9 @@ export default function SettingsPage() {
               </Field>
               <Field label="Max Backdating (days)" hint="How far back operators may date entries. Empty = unlimited; managers+ exempt.">
                 <Input type="number" min={0} value={backdatingMaxDays} placeholder="Unlimited" onChange={(e) => setBackdatingMaxDays(e.target.value)} className="tabular-nums" />
+              </Field>
+              <Field label="Gate Pass Copies" hint="One page is printed per name on every inward and outward gate pass, e.g. Party, Driver, Office (up to 6).">
+                <Input value={gatePassCopies} onChange={(e) => setGatePassCopies(e.target.value)} />
               </Field>
             </div>
 

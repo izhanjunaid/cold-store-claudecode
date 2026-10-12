@@ -40,6 +40,9 @@ interface Lot {
   inbound_date: string;
   entry_date: string;
   vehicle_number: string | null;
+  driver_name: string | null;
+  driver_phone: string | null;
+  bilty_number: string | null;
   marka: string | null;
   book_type: string;
   notes: string | null;
@@ -187,7 +190,7 @@ export default function LotDetailPage() {
             )}
             <Button variant="outline" onClick={handlePrintReceipt} disabled={receiptLoading}>
               <FileText className="h-4 w-4" aria-hidden />
-              {receiptLoading ? 'Preparing…' : 'Print Receipt'}
+              {receiptLoading ? 'Preparing…' : 'Print Inward Gate Pass'}
             </Button>
           </>
         }
@@ -267,6 +270,10 @@ export default function LotDetailPage() {
             <Field label="Inbound Date" value={formatDate(lot.inbound_date)} />
             <Field label="Days in Storage" value={lot.days_in_storage} />
             {lot.vehicle_number && <Field label="Vehicle" value={lot.vehicle_number} />}
+            {lot.driver_name && (
+              <Field label="Driver" value={`${lot.driver_name}${lot.driver_phone ? ` · ${lot.driver_phone}` : ''}`} />
+            )}
+            {lot.bilty_number && <Field label="Bilty No." value={lot.bilty_number} />}
             {lot.marka && <Field label="Marka" value={<UrduText className="text-sm font-semibold">{lot.marka}</UrduText>} urdu />}
             {lot.quality_grade_inbound && <Field label="Quality Grade" value={`Grade ${lot.quality_grade_inbound}`} />}
             {lot.closed_at && <Field label="Closed At" value={lot.closed_at} />}

@@ -3,389 +3,411 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { FileText, RefreshCw, Truck } from 'lucide-react';
-import { apiClient, apiClientList, ApiError } from '@/lib/api-client';
+import { ArrowDownToLine, ArrowUpFromLine, RefreshCw, Search } from 'lucide-react';
+import { apiClient, ApiError } from '@/lib/api-client';
 import { useAuthStore } from '@/stores/auth.store';
 import { hasMinRole } from '@/lib/rbac';
+import { formatDateTime, formatMoney } from '@/lib/format';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
-import { EmptyState } from '@/components/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
 import { StatusBadge } from '@/components/ui/status-badge';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { EmptyState } from '@/components/empty-state';
 import { PageHeader } from '@/components/layout/page-header';
 
-interface GatePass {
-  id: string;
-  pass_number: string;
-  vehicle_number: string;
-  driver_name: string | null;
-  status: 'ARRIVED' | 'WEIGHING' | 'CLEARED' | 'CANCELLED';
-  related_lot_number: string | null;
-  related_outbound_id: string | null;
-  related_dispatch_note_number: string | null;
-  related_marka?: string | null;
-  related_location?: string | null;
-  created_at: string;
-  turnaround_seconds: number | null;
+/**
+ * The guard's desk. The printed inward / outward document IS the gate pass: the guard
+ * types the number off it (LOT-… inward, DN-… outward), sees what it authorises, checks
+ * the truck against it, and lets the truck out. There is no separate gate log to keep.
+ */
+
+interface Payment {
+  state: 'PAID' | 'UNPAID' | 'NO_INVOICE';
+  balance_pkr: number | null;
 }
 
-const STATUS_TONE: Record<string, 'success' | 'warning' | 'muted' | 'danger'> = {
-  ARRIVED: 'success',
-  WEIGHING: 'warning',
-  CLEARED: 'muted',
-  CANCELLED: 'danger',
-};
+interface Pass {
+  kind: 'INWARD' | 'OUTWARD';
+  id: string;
+  pass_number: string | null;
+  lot_number: string;
+  party_name: string | null;
+  commodity_name: string | null;
+  marka: string | null;
+  bags: number;
+  vehicle_number: string | null;
+  driver_name: string | null;
+  driver_phone: string | null;
+  bilty_number: string | null;
+  // outward only
+  payment?: Payment;
+  credit_authorized?: boolean;
+  exited_at?: string | null;
+  gate_count?: number | null;
+  mismatch?: boolean;
+}
+
+interface Recent {
+  inward: Array<{
+    id: string;
+    pass_number: string;
+    party_name: string | null;
+    commodity_name: string | null;
+    bags: number;
+    vehicle_number: string | null;
+    created_at: string;
+  }>;
+  outward: Pass[];
+}
 
 const GATE_ALLOWED_ROLES = ['OWNER', 'MANAGER', 'OPERATOR', 'SECURITY'];
 
-function relativeTime(iso: string): string {
-  const min = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
-  if (min < 1) return 'just now';
-  if (min < 60) return `${min}m ago`;
-  const hr = Math.floor(min / 60);
-  if (hr < 24) return `${hr}h ${min % 60}m ago`;
-  return `${Math.floor(hr / 24)}d ago`;
+function paymentLabel(p: Payment): { text: string; tone: 'success' | 'danger' | 'warning' } {
+  if (p.state === 'PAID') return { text: 'PAID', tone: 'success' };
+  // formatMoney already carries the "Rs" prefix.
+  if (p.state === 'UNPAID') return { text: `UNPAID — ${formatMoney(p.balance_pkr)} due`, tone: 'danger' };
+  return { text: 'NO INVOICE YET', tone: 'warning' };
 }
 
-function formatTurnaround(seconds: number | null): string {
-  if (seconds == null || seconds < 0) return '—';
-  if (seconds < 60) return `${seconds}s`;
-  const m = Math.floor(seconds / 60);
-  if (m < 60) return `${m}m`;
-  return `${Math.floor(m / 60)}h ${m % 60}m`;
-}
-
-async function printGatePassReceipt(passId: string) {
-  const token = localStorage.getItem('access_token');
-  const facilityId = localStorage.getItem('facility_id');
-  const apiUrl = process.env['NEXT_PUBLIC_API_URL'] || 'http://localhost:3001';
-  const res = await fetch(`${apiUrl}/v1/gate-passes/${passId}/receipt?format=pdf`, {
-    headers: { Authorization: `Bearer ${token}`, 'X-Facility-ID': facilityId ?? '' },
-  });
-  if (!res.ok) {
-    toast.error(`Receipt download failed (${res.status})`);
-    return;
-  }
-  window.open(URL.createObjectURL(await res.blob()), '_blank');
-}
-
-export default function GatePassConsolePage() {
+export default function GateDeskPage() {
   const router = useRouter();
   const { user } = useAuthStore();
   const canManager = !!user && hasMinRole(user.role, 'MANAGER');
   const canSecurity = GATE_ALLOWED_ROLES.includes(user?.role ?? '');
 
-  const [passes, setPasses] = useState<GatePass[]>([]);
-  const [recentCleared, setRecentCleared] = useState<GatePass[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [recent, setRecent] = useState<Recent | null>(null);
+  const [number, setNumber] = useState('');
+  const [pass, setPass] = useState<Pass | null>(null);
+  const [lookupErr, setLookupErr] = useState<string | null>(null);
+  const [looking, setLooking] = useState(false);
 
-  const [vehicle, setVehicle] = useState('');
-  const [driver, setDriver] = useState('');
-  const [phone, setPhone] = useState('');
-  const [bilty, setBilty] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-
-  const [outwardModal, setOutwardModal] = useState<GatePass | null>(null);
-  const [outwardOutboundId, setOutwardOutboundId] = useState('');
+  const [counted, setCounted] = useState('');
   const [creditAuth, setCreditAuth] = useState(false);
-  const [outwardErr, setOutwardErr] = useState<string | null>(null);
-  const [outwardBlocked, setOutwardBlocked] = useState(false);
-  const [outwardLoading, setOutwardLoading] = useState(false);
+  const [exiting, setExiting] = useState(false);
+  const [exitErr, setExitErr] = useState<string | null>(null);
 
-  const fetchActive = useCallback(async () => {
+  const fetchRecent = useCallback(async () => {
     if (!canSecurity) return;
     try {
-      const today = new Date().toISOString().slice(0, 10);
-      const [active, cleared] = await Promise.all([
-        apiClientList<GatePass>('/v1/gate-passes?active=true&page_size=50'),
-        apiClientList<GatePass>(`/v1/gate-passes?status=CLEARED&date_from=${today}&page_size=20`),
-      ]);
-      setPasses(active.data);
-      setRecentCleared(cleared.data);
+      setRecent(await apiClient<Recent>('/v1/gate/recent'));
     } catch {
       /* handled */
-    } finally {
-      setLoading(false);
     }
   }, [canSecurity]);
 
   useEffect(() => {
-    fetchActive();
-    const id = setInterval(fetchActive, 15000);
+    fetchRecent();
+    const id = setInterval(fetchRecent, 15000);
     return () => clearInterval(id);
-  }, [fetchActive]);
+  }, [fetchRecent]);
 
   useEffect(() => {
     if (user && !canSecurity) router.replace('/dashboard');
   }, [user, canSecurity, router]);
 
+  const openPass = useCallback(async (raw: string) => {
+    const n = raw.trim();
+    if (!n) return;
+    setLooking(true);
+    setLookupErr(null);
+    setExitErr(null);
+    try {
+      const found = await apiClient<Pass>(`/v1/gate/lookup?number=${encodeURIComponent(n)}`);
+      setPass(found);
+      setNumber(found.pass_number ?? n);
+      setCounted('');
+      setCreditAuth(false);
+    } catch (err) {
+      setPass(null);
+      setLookupErr(
+        err instanceof ApiError && err.code === 'GATE_PASS_NOT_FOUND'
+          ? `No gate pass with number ${n.toUpperCase()}. Do not let the truck through without a valid pass.`
+          : err instanceof Error
+            ? err.message
+            : 'Lookup failed',
+      );
+    } finally {
+      setLooking(false);
+    }
+  }, []);
+
   if (!canSecurity) {
     return (
       <div>
-        <PageHeader title="Gate Pass Console" />
+        <PageHeader title="Gate Desk" />
         <p className="text-muted-foreground">Gate Pass access required.</p>
       </div>
     );
   }
 
-  async function submitInward(e: React.FormEvent) {
-    e.preventDefault();
-    if (!vehicle.trim()) return;
-    setSubmitting(true);
+  async function letOut() {
+    if (!pass) return;
+    setExiting(true);
+    setExitErr(null);
     try {
-      await apiClient<GatePass>('/v1/gate-passes/inward', {
+      const done = await apiClient<Pass>(`/v1/gate/outward/${pass.id}/exit`, {
         method: 'POST',
         body: {
-          vehicle_number: vehicle.trim().toUpperCase(),
-          ...(driver.trim() ? { driver_name: driver.trim() } : {}),
-          ...(phone.trim() ? { driver_phone: phone.trim() } : {}),
-          ...(bilty.trim() ? { bilty_number: bilty.trim() } : {}),
-        },
-      });
-      setVehicle('');
-      setDriver('');
-      setPhone('');
-      setBilty('');
-      toast.success('Inward pass logged');
-      fetchActive();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to log inward');
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  async function submitOutward() {
-    if (!outwardModal) return;
-    setOutwardLoading(true);
-    setOutwardErr(null);
-    setOutwardBlocked(false);
-    try {
-      const cleared = await apiClient<GatePass>(`/v1/gate-passes/${outwardModal.id}/outward`, {
-        method: 'POST',
-        body: {
-          ...(outwardOutboundId ? { outbound_event_id: outwardOutboundId } : {}),
+          ...(counted !== '' ? { counted_bags: Number(counted) } : {}),
           ...(creditAuth ? { credit_authorization: true } : {}),
         },
       });
-      setOutwardModal(null);
-      setOutwardOutboundId('');
-      setCreditAuth(false);
-      toast.success(`Cleared ${cleared.vehicle_number} — TAT ${formatTurnaround(cleared.turnaround_seconds)}`);
-      fetchActive();
+      setPass(done);
+      toast.success(
+        done.mismatch
+          ? `${done.vehicle_number ?? 'Truck'} exited — COUNT MISMATCH recorded`
+          : `${done.vehicle_number ?? 'Truck'} exited`,
+      );
+      fetchRecent();
     } catch (err) {
-      setOutwardBlocked(err instanceof ApiError && err.code === 'GATE_OUTWARD_BLOCKED');
-      setOutwardErr(err instanceof Error ? err.message : 'Failed to clear outward');
+      setExitErr(err instanceof Error ? err.message : 'Could not record the exit');
     } finally {
-      setOutwardLoading(false);
+      setExiting(false);
     }
   }
 
+  const pay = pass?.payment ? paymentLabel(pass.payment) : null;
+  const waiting = recent?.outward.filter((p) => !p.exited_at) ?? [];
+  const exited = recent?.outward.filter((p) => p.exited_at) ?? [];
+
   return (
     <div>
-      <PageHeader title="Gate Pass Console" description="Log arriving vehicles and clear outbound dispatches." />
+      <PageHeader title="Gate Desk" description="Type the number printed on the gate pass, check the truck against it." />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Log Arrival */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Log Arrival</CardTitle>
+            <CardTitle className="text-base">Check a gate pass</CardTitle>
           </CardHeader>
-          <CardContent>
-            <form onSubmit={submitInward} className="space-y-4">
-              <div className="space-y-1.5">
-                <Label>Vehicle number <span className="text-destructive">*</span></Label>
+          <CardContent className="space-y-4">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                openPass(number);
+              }}
+              className="flex gap-2"
+            >
+              <div className="flex-1 space-y-1.5">
+                <Label htmlFor="pass-number">Pass number</Label>
                 <Input
-                  type="text"
-                  value={vehicle}
-                  onChange={(e) => setVehicle(e.target.value)}
-                  onBlur={() => setVehicle((v) => v.toUpperCase())}
-                  placeholder="LHR-1234"
-                  required
+                  id="pass-number"
+                  autoFocus
+                  value={number}
+                  onChange={(e) => setNumber(e.target.value.toUpperCase())}
+                  placeholder="DN-261011-0001 or LOT-261011-0001"
                   className="h-12 font-mono text-lg"
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label>Driver name</Label>
-                <Input type="text" value={driver} onChange={(e) => setDriver(e.target.value)} placeholder="Ali Khan" />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Driver phone</Label>
-                <Input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0300-1234567" />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Bilty number</Label>
-                <Input type="text" value={bilty} onChange={(e) => setBilty(e.target.value)} placeholder="Optional transporter receipt" />
-              </div>
-              <Button type="submit" disabled={submitting || !vehicle.trim()} className="h-12 w-full text-base">
-                {submitting ? 'Logging…' : 'Log Inward'}
+              <Button type="submit" disabled={looking || !number.trim()} className="mt-[1.375rem] h-12">
+                <Search className="h-4 w-4" aria-hidden />
+                Look up
               </Button>
             </form>
-          </CardContent>
-        </Card>
 
-        {/* Vehicles Currently Inside */}
-        <Card>
-          <CardHeader className="flex-row items-center justify-between space-y-0">
-            <CardTitle className="text-base">Vehicles Currently Inside</CardTitle>
-            <Button variant="ghost" size="sm" onClick={fetchActive}>
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden />
-              Refresh
-            </Button>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <div className="space-y-3">
-                {Array.from({ length: 3 }, (_, i) => (
-                  <Skeleton key={i} className="h-16 w-full rounded-lg" />
-                ))}
+            {lookupErr && (
+              <div role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">
+                {lookupErr}
               </div>
-            ) : passes.length === 0 ? (
-              <EmptyState
-                icon={Truck}
-                title="No vehicles inside"
-                hint="Vehicles appear here after you log their arrival."
-              />
-            ) : (
-              <ul className="max-h-[26rem] space-y-3 overflow-y-auto pr-1">
-                {passes.map((p) => (
-                  <li key={p.id} className="flex items-center gap-3 rounded-lg border p-3">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-base font-bold">{p.vehicle_number}</span>
-                        <StatusBadge status={p.status} tone={STATUS_TONE[p.status]} />
+            )}
+
+            {pass && (
+              <div className="space-y-3 rounded-lg border p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-base font-bold">{pass.pass_number}</span>
+                  <StatusBadge
+                    status={pass.kind === 'INWARD' ? 'INWARD' : 'OUTWARD'}
+                    tone={pass.kind === 'INWARD' ? 'success' : 'warning'}
+                  />
+                </div>
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
+                  <div><dt className="text-xs uppercase text-muted-foreground">Party</dt><dd className="font-medium">{pass.party_name ?? '—'}</dd></div>
+                  <div><dt className="text-xs uppercase text-muted-foreground">Commodity</dt><dd className="font-medium">{pass.commodity_name ?? '—'}</dd></div>
+                  <div><dt className="text-xs uppercase text-muted-foreground">Lot</dt><dd className="font-mono">{pass.lot_number}</dd></div>
+                  <div><dt className="text-xs uppercase text-muted-foreground">Marka</dt><dd className="font-medium">{pass.marka ?? '—'}</dd></div>
+                  <div><dt className="text-xs uppercase text-muted-foreground">Vehicle</dt><dd className="font-mono font-medium">{pass.vehicle_number ?? '—'}</dd></div>
+                  <div>
+                    <dt className="text-xs uppercase text-muted-foreground">Driver</dt>
+                    <dd className="font-medium">{pass.driver_name ?? '—'}{pass.driver_phone ? ` · ${pass.driver_phone}` : ''}</dd>
+                  </div>
+                  {pass.bilty_number && (
+                    <div><dt className="text-xs uppercase text-muted-foreground">Bilty No.</dt><dd className="font-medium">{pass.bilty_number}</dd></div>
+                  )}
+                </dl>
+                <div className="rounded-md border-2 border-primary px-3 py-2 text-center text-xl font-bold">
+                  {pass.bags.toLocaleString()} bags {pass.kind === 'OUTWARD' ? 'to go out' : 'received'}
+                </div>
+
+                {pass.kind === 'INWARD' && (
+                  <p className="text-sm text-muted-foreground">
+                    Inward pass — nothing to check at the gate. The office has already counted and receipted these bags.
+                  </p>
+                )}
+
+                {pass.kind === 'OUTWARD' && pay && (
+                  <>
+                    <div
+                      className={
+                        pay.tone === 'success'
+                          ? 'rounded-md bg-green-50 px-3 py-2 text-sm font-semibold text-green-800'
+                          : pay.tone === 'danger'
+                            ? 'rounded-md bg-destructive/10 px-3 py-2 text-sm font-semibold text-destructive'
+                            : 'rounded-md bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800'
+                      }
+                    >
+                      {pay.text}
+                      {pass.credit_authorized && ' — credit authorised by a manager'}
+                    </div>
+
+                    {pass.exited_at ? (
+                      <div className="rounded-md bg-muted px-3 py-2 text-sm">
+                        Exited {formatDateTime(pass.exited_at)}
+                        {pass.gate_count != null && ` · counted ${pass.gate_count}`}
+                        {pass.mismatch && <span className="font-semibold text-destructive"> · COUNT MISMATCH</span>}
                       </div>
-                      <div className="mt-0.5 text-xs text-muted-foreground">
-                        {p.pass_number} • {p.driver_name ?? 'unknown driver'} • {relativeTime(p.created_at)}
-                        {p.related_lot_number && <span className="ml-1">• Lot {p.related_lot_number}</span>}
-                      </div>
-                      {(p.related_location || p.related_marka) && (
-                        <div className="mt-0.5 text-xs">
-                          {p.related_location && (
-                            <span className="font-medium text-foreground">{p.related_location}</span>
-                          )}
-                          {p.related_marka && (
-                            <span className="ml-2 rounded bg-secondary px-1.5 py-0.5 font-semibold">
-                              Marka: {p.related_marka}
-                            </span>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="space-y-1.5">
+                          <Label htmlFor="counted">Bags you counted on the truck</Label>
+                          <Input
+                            id="counted"
+                            type="number"
+                            min={0}
+                            value={counted}
+                            onChange={(e) => setCounted(e.target.value)}
+                            className="h-11 w-40"
+                          />
+                          {counted !== '' && Number(counted) !== pass.bags && (
+                            <p className="text-xs font-medium text-destructive">
+                              Pass says {pass.bags} — this will be recorded as a mismatch.
+                            </p>
                           )}
                         </div>
-                      )}
-                    </div>
-                    <Button variant="outline" size="sm" onClick={() => printGatePassReceipt(p.id)}>
-                      Print
-                    </Button>
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        setOutwardModal(p);
-                        setOutwardOutboundId(p.related_outbound_id ?? '');
-                        setCreditAuth(false);
-                        setOutwardErr(null);
-                        setOutwardBlocked(false);
-                      }}
-                    >
-                      Clear Outward
-                    </Button>
-                  </li>
-                ))}
-              </ul>
+                        {canManager && pass.payment?.state !== 'PAID' && !pass.credit_authorized && (
+                          <label htmlFor="credit-auth" className="flex items-center gap-2 text-sm">
+                            <input
+                              id="credit-auth"
+                              type="checkbox"
+                              checked={creditAuth}
+                              onChange={(e) => setCreditAuth(e.target.checked)}
+                              className="h-4 w-4 rounded border-input"
+                            />
+                            Authorise on credit (let the truck out unpaid)
+                          </label>
+                        )}
+                        {exitErr && (
+                          <div role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">
+                            {exitErr}
+                          </div>
+                        )}
+                        <Button onClick={letOut} disabled={exiting} className="h-12 w-full text-base">
+                          {exiting ? 'Recording…' : 'Let truck out'}
+                        </Button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
             )}
           </CardContent>
         </Card>
+
+        <div className="space-y-6">
+          <Card>
+            <CardHeader className="flex-row items-center justify-between space-y-0">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <ArrowUpFromLine className="h-4 w-4" aria-hidden /> Waiting to go out
+              </CardTitle>
+              <Button variant="ghost" size="sm" onClick={fetchRecent}>
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden />
+                Refresh
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {!recent ? (
+                <Skeleton className="h-16 w-full rounded-lg" />
+              ) : waiting.length === 0 ? (
+                <EmptyState icon={ArrowUpFromLine} title="Nothing waiting" hint="Outward passes appear here when the office makes a withdrawal." />
+              ) : (
+                <ul className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                  {waiting.map((p) => {
+                    const l = p.payment ? paymentLabel(p.payment) : null;
+                    return (
+                      <li key={p.id}>
+                        <button
+                          type="button"
+                          onClick={() => openPass(p.pass_number ?? '')}
+                          className="flex w-full items-center gap-3 rounded-lg border p-3 text-left hover:bg-muted"
+                        >
+                          <div className="flex-1">
+                            <div className="font-mono text-sm font-bold">{p.pass_number}</div>
+                            <div className="text-xs text-muted-foreground">
+                              {p.party_name} • {p.bags} bags • {p.vehicle_number ?? 'no vehicle'}
+                            </div>
+                          </div>
+                          {l && <StatusBadge status={p.payment!.state} tone={l.tone} />}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Exited (last 48 hours)</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {exited.length === 0 ? (
+                <p className="py-4 text-center text-sm text-muted-foreground">No exits recorded yet.</p>
+              ) : (
+                <ul className="divide-y text-sm">
+                  {exited.map((p) => (
+                    <li key={p.id} className="flex items-center justify-between gap-3 py-2">
+                      <span className="font-mono font-bold">{p.pass_number}</span>
+                      <span className="flex-1 truncate text-muted-foreground">
+                        {p.party_name} • {p.vehicle_number ?? '—'}
+                      </span>
+                      {p.mismatch && <span className="text-xs font-semibold text-destructive">MISMATCH</span>}
+                      <span className="whitespace-nowrap text-xs text-muted-foreground">{formatDateTime(p.exited_at!)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <ArrowDownToLine className="h-4 w-4" aria-hidden /> Received (last 48 hours)
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {!recent || recent.inward.length === 0 ? (
+                <p className="py-4 text-center text-sm text-muted-foreground">No inward passes yet.</p>
+              ) : (
+                <ul className="max-h-60 divide-y overflow-y-auto text-sm">
+                  {recent.inward.map((p) => (
+                    <li key={p.id} className="flex items-center justify-between gap-3 py-2">
+                      <button type="button" onClick={() => openPass(p.pass_number)} className="font-mono font-bold hover:underline">
+                        {p.pass_number}
+                      </button>
+                      <span className="flex-1 truncate text-muted-foreground">
+                        {p.party_name} • {p.bags} bags • {p.vehicle_number ?? '—'}
+                      </span>
+                      <span className="whitespace-nowrap text-xs text-muted-foreground">{formatDateTime(p.created_at)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       </div>
-
-      <Card className="mt-6">
-        <CardHeader>
-          <CardTitle className="text-base">Recently Cleared Today</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {recentCleared.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">No clearances yet today.</p>
-          ) : (
-            <ul className="divide-y">
-              {recentCleared.map((p) => (
-                <li key={p.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                  <span className="font-mono font-bold">{p.vehicle_number}</span>
-                  <span className="flex-1 truncate text-muted-foreground">
-                    {p.pass_number} • {p.driver_name ?? '—'}
-                  </span>
-                  <span className="whitespace-nowrap font-medium text-green-700">TAT {formatTurnaround(p.turnaround_seconds)}</span>
-                  <Button variant="link" size="sm" className="h-auto p-0" onClick={() => printGatePassReceipt(p.id)}>
-                    <FileText className="h-3.5 w-3.5" aria-hidden />
-                    Print
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
-
-      <Dialog open={!!outwardModal} onOpenChange={(o) => !o && setOutwardModal(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Clear Outward — {outwardModal?.vehicle_number}</DialogTitle>
-          </DialogHeader>
-          {outwardModal && (
-            <div className="space-y-4">
-              <p className="text-sm text-muted-foreground">
-                Pass {outwardModal.pass_number}
-                {outwardModal.related_dispatch_note_number ? ` • Dispatch ${outwardModal.related_dispatch_note_number}` : ''}
-              </p>
-              <div className="space-y-1.5">
-                <Label>Outbound event ID (optional)</Label>
-                <Input
-                  value={outwardOutboundId}
-                  onChange={(e) => setOutwardOutboundId(e.target.value)}
-                  placeholder="Auto-match by vehicle if blank"
-                  className="font-mono"
-                />
-              </div>
-              {canManager && (
-                <label htmlFor="credit-auth" className="flex items-center gap-2 text-sm">
-                  <input
-                    id="credit-auth"
-                    type="checkbox"
-                    checked={creditAuth}
-                    onChange={(e) => setCreditAuth(e.target.checked)}
-                    className="h-4 w-4 rounded border-input"
-                  />
-                  Authorize on credit (override unpaid invoice)
-                </label>
-              )}
-              {outwardErr && (
-                <div
-                  className={
-                    outwardBlocked
-                      ? 'rounded-md bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive'
-                      : 'rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800'
-                  }
-                >
-                  {outwardBlocked ? 'Payment Pending — escalate to Manager' : outwardErr}
-                </div>
-              )}
-            </div>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOutwardModal(null)}>
-              Cancel
-            </Button>
-            <Button onClick={submitOutward} disabled={outwardLoading}>
-              {outwardLoading ? 'Clearing…' : 'Clear Outward'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

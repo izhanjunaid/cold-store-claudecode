@@ -13,7 +13,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { PageHeader } from '@/components/layout/page-header';
 import { useConfirm } from '@/components/form';
 import { useLotPlacements } from '@/components/lot-location';
-import { formatDate } from '@/lib/format';
+import { formatDate, formatDateTime } from '@/lib/format';
 
 import { PageSkeleton } from '@/components/page-skeleton';
 const API_URL = process.env['NEXT_PUBLIC_API_URL'] || 'http://localhost:3001';
@@ -28,7 +28,14 @@ interface OutboundEvent {
   outbound_date: string;
   receiving_party_name: string | null;
   vehicle_number: string | null;
+  driver_name: string | null;
+  driver_phone: string | null;
+  bilty_number: string | null;
   dispatch_note_number: string | null;
+  gate_exited_at: string | null;
+  gate_count: number | null;
+  gate_mismatch_flag: boolean;
+  credit_authorized_at: string | null;
   status: 'PENDING' | 'WEIGHED' | 'DISPATCHED' | 'CANCELLED' | 'DISPUTED';
   notes: string | null;
   prorated_inbound_weight_kg: number | null;
@@ -186,6 +193,18 @@ export default function OutboundEventDetailPage() {
           <Field label="Operator" value={event.created_by_name} />
           {event.receiving_party_name && <Field label="Receiving Party" value={event.receiving_party_name} />}
           {event.vehicle_number && <Field label="Vehicle" value={event.vehicle_number} />}
+          {event.driver_name && (
+            <Field label="Driver" value={`${event.driver_name}${event.driver_phone ? ` · ${event.driver_phone}` : ''}`} />
+          )}
+          {event.bilty_number && <Field label="Bilty No." value={event.bilty_number} />}
+          <Field
+            label="Gate"
+            value={
+              event.gate_exited_at
+                ? `Exited ${formatDateTime(event.gate_exited_at)}${event.gate_count != null ? ` · counted ${event.gate_count}` : ''}${event.gate_mismatch_flag ? ' · COUNT MISMATCH' : ''}${event.credit_authorized_at ? ' · on credit' : ''}`
+                : 'Not yet exited'
+            }
+          />
           {event.notes && (
             <div className="col-span-2">
               <Field label="Notes" value={event.notes} />
@@ -294,7 +313,7 @@ export default function OutboundEventDetailPage() {
         )}
         <Button variant="outline" onClick={handlePrintDispatchNote}>
           <FileText className="h-4 w-4" aria-hidden />
-          Print Dispatch Note
+          Print Outward Gate Pass
         </Button>
       </div>
     </div>

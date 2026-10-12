@@ -52,12 +52,19 @@ function formatOutbound(ob: OutboundWithRelations, invoiceId: string | null = nu
     owner_party_id_snapshot: ob.ownerPartyIdSnapshot ?? null,
     owner_party_name: ob.ownerPartySnapshot?.name ?? null,
     vehicle_number: ob.vehicleNumber,
+    driver_name: ob.driverName,
+    driver_phone: ob.driverPhone,
+    bilty_number: ob.biltyNumber,
     dispatch_note_number: ob.dispatchNoteNumber,
     status: ob.status,
     notes: ob.notes,
     prorated_inbound_weight_kg: proratedInboundWeightKg,
     weight_variance_pct: weightVariancePct,
     invoice_id: invoiceId,
+    credit_authorized_at: ob.creditAuthorizedAt?.toISOString() ?? null,
+    gate_exited_at: ob.gateExitedAt?.toISOString() ?? null,
+    gate_count: ob.gateCount,
+    gate_mismatch_flag: ob.gateMismatchFlag,
     created_at: ob.createdAt.toISOString(),
     created_by_name: ob.createdByUser.name,
   };
@@ -80,6 +87,9 @@ export class OutboundService {
     receivingPartyId?: string;
     thirdPartyRelease?: boolean;
     vehicleNumber?: string;
+    driverName?: string;
+    driverPhone?: string;
+    biltyNumber?: string;
     notes?: string;
   }) {
     return this.prisma.$transaction(async (tx) => {
@@ -164,6 +174,9 @@ export class OutboundService {
         receivingPartyId: params.receivingPartyId ?? null,
         ownerPartyIdSnapshot: lot.owner_party_id,
         vehicleNumber: params.vehicleNumber ?? null,
+        driverName: params.driverName || null,
+        driverPhone: params.driverPhone || null,
+        biltyNumber: params.biltyNumber || null,
         dispatchNoteNumber,
         status: 'PENDING',
         notes: params.notes ?? null,
@@ -272,10 +285,14 @@ export class OutboundService {
       lotNumber: ob.lot.lotNumber,
       outboundDate: ob.outboundDate.toISOString().slice(0, 10),
       receivingPartyName: ob.receivingParty?.name ?? null,
-      commodityName: '', // will be filled via joined query if needed
+      commodityName: ob.lot.commodity.name,
       quantityWithdrawnBags: ob.quantityWithdrawnBags,
       outboundWeightKg: toNumber(ob.outboundWeightKg),
       vehicleNumber: ob.vehicleNumber,
+      driverName: ob.driverName,
+      driverPhone: ob.driverPhone,
+      biltyNumber: ob.biltyNumber,
+      copies: resolveFacilitySettings(facility?.settings ?? null).gate_pass_copies,
       marka: ob.lot.marka,
       operatorName: ob.createdByUser.name,
       withdrawalType: ob.withdrawalType,

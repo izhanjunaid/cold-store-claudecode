@@ -419,25 +419,28 @@ Operational and financial visibility for cold store owner and manager.
 ## M10: Gate Pass Management (Security)
 
 ### Overview
-A high-speed, simplified interface for the Security Guard at the facility gate to log the physical arrival and departure of vehicles.
+**The printed inward / outward document is the gate pass.** There is no separate gate log. The office produces the pass as part of the operation itself; the Security Guard checks the truck against that pass and lets it out.
+
+This is how cold-store software in the region works (Coldop's inward gate pass number is the lot key; ColdStoreApp, Kenovate and Miracle issue the outward gate pass as the delivery challan with the bill) and what PRD OB-05 / BRD BR-11 always specified: the dispatch note *is* the outward gate pass. A standalone guard-entered log (the first M10 build, `gate_passes`) was retired because lots and outbounds never created or read it, so it could not stop a truck.
 
 ### Functional Behavior
 
-**Inward Pass**
-- Security logs: Vehicle Number, Driver Name, Bilty No.
-- System generates `pass_number` (GP-YYMMDD-NNNN).
-- State = ARRIVED.
-- Sent to Operator dashboard for inbound processing. Operation links the Gate Pass to the newly generated `lot_id`.
+**Inward Gate Pass = the lot's receipt (parchi)**
+- Written by the office after the bags are counted: creating the lot records vehicle, driver name/phone and bilty no. alongside the weights.
+- Numbered by the lot number (`LOT-YYMMDD-NNNN`). Titled "Inward Gate Pass / آمد گیٹ پاس".
+- The guard can look it up by number; there is nothing to block on inward.
 
-**Outward Pass**
-- Truck arrives at gate to exit.
-- Security enters Vehicle Number.
-- System checks constraints: Is there a PAID invoice (or an explicitly Credit-Authorized finalized invoice) or an approved outbound dispatch note associated with this vehicle today?
-  - Yes: Mark pass CLEARED and open gate.
-  - No: Block exit. Warning shown ("Payment Pending").
+**Outward Gate Pass = the dispatch note**
+- Created with the withdrawal (vehicle, driver, bilty recorded on the outbound). Numbered `DN-YYMMDD-NNNN`. Titled "Outward Gate Pass / نکاسی گیٹ پاس". May be printed at any time.
+- At the gate, Security types the pass number. The desk shows party, commodity, marka, the bags the pass authorises, and **live payment status** (PAID / UNPAID with balance / NO INVOICE YET).
+- Security enters the bags actually counted on the truck and lets it out. Exit is **blocked** unless the invoice is paid or a MANAGER+ has authorised credit (a fixed seniority rule, not in the permission matrix). A count different from the pass raises `gate_mismatch_flag`. A pass can exit once.
+- No pass number, no exit: an unknown number cannot be looked up, and the guard has nothing to clear.
 
-**Metrics**
-- Tracks Turnaround Time (TAT) per vehicle (ARRIVED vs CLEARED timestamp).
+**Copies**
+- One PDF, one page per copy, each labelled ("Party copy", "Driver copy", …). The list is the facility setting `gate_pass_copies` (default Party, Driver, Office; max 6) so it can match the facility's paper books.
+
+**Legacy**
+- `gate_passes` rows, `/v1/gate-passes*` routes and the `gate_passes.*` permission keys remain for one release (releases are expand-only) and are no longer written by the web app.
 
 ---
 

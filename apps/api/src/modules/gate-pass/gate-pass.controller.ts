@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
   ClearOutwardRequest,
+  GateExitRequest,
   GatePassListQuery,
   LinkLotRequest,
   LogInwardRequest,
@@ -11,9 +12,11 @@ import { sendSuccess } from '../../common/response';
 import { Errors } from '../../common/errors';
 import { GatePassRepository } from './gate-pass.repository';
 import { GatePassService } from './gate-pass.service';
+import { GateDeskService } from './gate-desk.service';
 import { renderGatePassReceipt } from '../pdf/pdf.service';
 
 const IdParam = z.object({ id: z.string().uuid() });
+const LookupQuery = z.object({ number: z.string().trim().min(1).max(40) });
 const FormatQuery = z.object({ format: z.enum(['json', 'pdf']).default('json') });
 
 const LogOutwardWithCreditAuth = LogOutwardRequest.extend({
@@ -31,6 +34,50 @@ function formatTurnaround(seconds: number | null): string | null {
 
 export async function gatePassRoutes(app: FastifyInstance) {
   const service = new GatePassService(app.prisma, new GatePassRepository(app.prisma));
+  const desk = new GateDeskService(app.prisma);
+
+  // The guard's desk: the printed inward/outward document IS the gate pass.
+  // GET /v1/gate/lookup?number=LOT-… | DN-…
+  app.route({
+    method: 'GET',
+    url: '/v1/gate/lookup',
+    preHandler: [app.authenticate, app.requirePermission('gate_passes.log')],
+    schema: { querystring: LookupQuery },
+    handler: async (request, reply) => {
+      const { number } = request.query as z.infer<typeof LookupQuery>;
+      return sendSuccess(reply, await desk.lookup(request.user!.facilityId, number));
+    },
+  });
+
+  // GET /v1/gate/recent — inward + outward passes of the last 48 hours
+  app.route({
+    method: 'GET',
+    url: '/v1/gate/recent',
+    preHandler: [app.authenticate, app.requirePermission('gate_passes.log')],
+    handler: async (request, reply) => {
+      return sendSuccess(reply, await desk.recent(request.user!.facilityId));
+    },
+  });
+
+  // POST /v1/gate/outward/:id/exit — blocks until paid or a MANAGER+ authorises credit
+  app.route({
+    method: 'POST',
+    url: '/v1/gate/outward/:id/exit',
+    preHandler: [app.authenticate, app.requirePermission('gate_passes.log')],
+    schema: { params: IdParam, body: GateExitRequest },
+    handler: async (request, reply) => {
+      const { id } = request.params as z.infer<typeof IdParam>;
+      const body = request.body as z.infer<typeof GateExitRequest>;
+      const data = await desk.exitOutward(
+        request.user!.facilityId,
+        request.user!.userId,
+        request.user!.role,
+        id,
+        body,
+      );
+      return sendSuccess(reply, data);
+    },
+  });
 
   app.route({
     method: 'POST',

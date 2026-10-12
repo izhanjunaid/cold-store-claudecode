@@ -424,6 +424,8 @@ model User {
   lotsCreated           Lot[]              @relation("LotCreatedBy")
   ownershipEvents       OwnershipHistory[]
   outboundCreated       OutboundEvent[]    @relation("OutboundCreatedBy")
+  outboundCreditAuthorized OutboundEvent[] @relation("OutboundCreditAuthorizer")
+  outboundGateExits     OutboundEvent[]    @relation("OutboundGateExit")
   invoicesCreated       Invoice[]          @relation("InvoiceCreatedBy")
   invoicesFinalized     Invoice[]          @relation("InvoiceFinalizedBy")
   paymentsCreated       Payment[]          @relation("PaymentCreatedBy")
@@ -693,6 +695,9 @@ model Lot {
   entryDate           DateTime  @map("entry_date") @db.Date
   parentLotId         String?   @map("parent_lot_id") @db.Uuid
   vehicleNumber       String?   @map("vehicle_number") @db.VarChar(20)
+  driverName          String?   @map("driver_name") @db.VarChar(100)
+  driverPhone         String?   @map("driver_phone") @db.VarChar(20)
+  biltyNumber         String?   @map("bilty_number") @db.VarChar(50)
   marka               String?   @map("marka") @db.VarChar(100)
   status              LotStatus @default(ACTIVE)
   closedAt            DateTime? @map("closed_at") @db.Date
@@ -766,9 +771,18 @@ model OutboundEvent {
   receivingPartyId      String?        @map("receiving_party_id") @db.Uuid
   ownerPartyIdSnapshot  String?        @map("owner_party_id_snapshot") @db.Uuid
   vehicleNumber         String?        @map("vehicle_number") @db.VarChar(20)
+  driverName            String?        @map("driver_name") @db.VarChar(100)
+  driverPhone           String?        @map("driver_phone") @db.VarChar(20)
+  biltyNumber           String?        @map("bilty_number") @db.VarChar(50)
   dispatchNoteNumber    String?        @map("dispatch_note_number") @db.VarChar(30)
   status                OutboundStatus @default(PENDING)
   notes                 String?        @db.Text
+  creditAuthorizedBy    String?        @map("credit_authorized_by") @db.Uuid
+  creditAuthorizedAt    DateTime?      @map("credit_authorized_at") @db.Timestamptz()
+  gateExitedAt          DateTime?      @map("gate_exited_at") @db.Timestamptz()
+  gateExitedBy          String?        @map("gate_exited_by") @db.Uuid
+  gateCount             Int?           @map("gate_count")
+  gateMismatchFlag      Boolean        @default(false) @map("gate_mismatch_flag")
   createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz()
   createdBy             String         @map("created_by") @db.Uuid
 
@@ -777,6 +791,8 @@ model OutboundEvent {
   receivingParty     Party?     @relation("OutboundReceiver", fields: [receivingPartyId], references: [id])
   ownerPartySnapshot Party?     @relation("OutboundOwnerSnapshot", fields: [ownerPartyIdSnapshot], references: [id])
   createdByUser      User       @relation("OutboundCreatedBy", fields: [createdBy], references: [id])
+  creditAuthorizer   User?      @relation("OutboundCreditAuthorizer", fields: [creditAuthorizedBy], references: [id], onDelete: SetNull)
+  gateExitUser       User?      @relation("OutboundGateExit", fields: [gateExitedBy], references: [id], onDelete: SetNull)
   invoice            Invoice?
   gatePasses         GatePass[]
 
@@ -784,6 +800,7 @@ model OutboundEvent {
   @@index([lotId])
   @@index([facilityId, status])
   @@index([facilityId, outboundDate, status])
+  @@index([facilityId, gateExitedAt])
   @@map("outbound_events")
 }
 

@@ -49,6 +49,9 @@ export default function WithdrawPage() {
     outbound_date: new Date().toISOString().slice(0, 10),
     receiving_party_id: '',
     vehicle_number: '',
+    driver_name: '',
+    driver_phone: '',
+    bilty_number: '',
     notes: '',
   });
 
@@ -102,6 +105,9 @@ export default function WithdrawPage() {
       };
       if (form.receiving_party_id) body['receiving_party_id'] = form.receiving_party_id;
       if (form.vehicle_number) body['vehicle_number'] = form.vehicle_number;
+      if (form.driver_name.trim()) body['driver_name'] = form.driver_name.trim();
+      if (form.driver_phone.trim()) body['driver_phone'] = form.driver_phone.trim();
+      if (form.bilty_number.trim()) body['bilty_number'] = form.bilty_number.trim();
       if (form.notes) body['notes'] = form.notes;
       const res = await apiClient<{ id: string }>('/v1/outbound-events', { method: 'POST', body });
       router.push(`/outbound-events/${res.id}`);
@@ -254,6 +260,36 @@ export default function WithdrawPage() {
                 maxLength={20}
                 value={form.vehicle_number}
                 onChange={(e) => setForm({ ...form, vehicle_number: e.target.value })}
+                placeholder="Optional"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Driver name</Label>
+              <Input
+                type="text"
+                maxLength={100}
+                value={form.driver_name}
+                onChange={(e) => setForm({ ...form, driver_name: e.target.value })}
+                placeholder="Optional"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Driver phone</Label>
+              <Input
+                type="tel"
+                maxLength={20}
+                value={form.driver_phone}
+                onChange={(e) => setForm({ ...form, driver_phone: e.target.value })}
+                placeholder="0300-1234567"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Bilty no.</Label>
+              <Input
+                type="text"
+                maxLength={50}
+                value={form.bilty_number}
+                onChange={(e) => setForm({ ...form, bilty_number: e.target.value })}
                 placeholder="Optional"
               />
             </div>

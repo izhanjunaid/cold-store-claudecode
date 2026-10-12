@@ -1,7 +1,15 @@
 import type { PrismaClient, Prisma } from '@coldchain/db';
 
 const outboundInclude = {
-  lot: { select: { lotNumber: true, quantityBags: true, acceptedWeightKg: true, marka: true } },
+  lot: {
+    select: {
+      lotNumber: true,
+      quantityBags: true,
+      acceptedWeightKg: true,
+      marka: true,
+      commodity: { select: { name: true } },
+    },
+  },
   receivingParty: { select: { name: true } },
   ownerPartySnapshot: { select: { name: true } },
   createdByUser: { select: { name: true } },

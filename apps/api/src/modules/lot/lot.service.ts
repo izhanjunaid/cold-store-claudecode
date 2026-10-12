@@ -30,6 +30,9 @@ interface LotRecord {
   entryDate: Date;
   parentLotId: string | null;
   vehicleNumber: string | null;
+  driverName: string | null;
+  driverPhone: string | null;
+  biltyNumber: string | null;
   marka: string | null;
   status: 'ACTIVE' | 'CLOSED' | 'SUSPENDED';
   closedAt: Date | null;
@@ -93,6 +96,9 @@ function toResponse(lot: LotRecord) {
     entry_date: lot.entryDate.toISOString().slice(0, 10),
     parent_lot_id: lot.parentLotId,
     vehicle_number: lot.vehicleNumber,
+    driver_name: lot.driverName,
+    driver_phone: lot.driverPhone,
+    bilty_number: lot.biltyNumber,
     marka: lot.marka,
     status: lot.status,
     closed_at: lot.closedAt ? lot.closedAt.toISOString().slice(0, 10) : null,
@@ -121,6 +127,9 @@ export interface CreateLotInput {
   qualityGradeInbound?: 'A' | 'B' | 'C';
   inboundDate?: string;
   vehicleNumber?: string;
+  driverName?: string;
+  driverPhone?: string;
+  biltyNumber?: string;
   marka?: string;
   notes?: string;
   bookType?: 'PACCI' | 'KATCHI';
@@ -326,6 +335,9 @@ export class LotService {
               inboundDate,
               entryDate,
               vehicleNumber: input.vehicleNumber,
+              driverName: input.driverName || null,
+              driverPhone: input.driverPhone || null,
+              biltyNumber: input.biltyNumber || null,
               marka: input.marka,
               notes: input.notes,
               bookType: input.bookType ?? 'PACCI',
@@ -413,7 +425,8 @@ export class LotService {
       where: { id: facilityId },
       select: { name: true, city: true, settings: true },
     });
-    const numberLocale = resolveFacilitySettings(facility?.settings ?? null).number_format;
+    const settings = resolveFacilitySettings(facility?.settings ?? null);
+    const numberLocale = settings.number_format;
 
     const data: StorageReceiptData = {
       facilityName: facility?.name ?? 'ColdChain',
@@ -436,6 +449,10 @@ export class LotService {
       rateAmountPkr: typedLot.ratePlan ? Number(typedLot.ratePlan.rateAmountPkr) : 0,
       rateType: typedLot.ratePlan?.rateType ?? '',
       vehicleNumber: typedLot.vehicleNumber,
+      driverName: typedLot.driverName,
+      driverPhone: typedLot.driverPhone,
+      biltyNumber: typedLot.biltyNumber,
+      copies: settings.gate_pass_copies,
       marka: typedLot.marka,
       operatorName: typedLot.createdByUser?.name ?? '',
       bookType: typedLot.bookType,

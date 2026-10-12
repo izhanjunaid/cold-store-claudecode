@@ -9,9 +9,21 @@ export const CreateOutboundRequest = z.object({
   receiving_party_id: z.string().uuid().optional(),
   third_party_release: z.boolean().optional(),
   vehicle_number: z.string().max(20).optional(),
+  driver_name: z.string().trim().max(100).optional(),
+  driver_phone: z.string().trim().max(20).optional(),
+  bilty_number: z.string().trim().max(50).optional(),
   notes: z.string().optional(),
 });
 export type CreateOutboundRequest = z.infer<typeof CreateOutboundRequest>;
+
+// The guard at the gate: what the truck physically carries out, and whether the
+// bill is being let go on credit. credit_authorization is honoured for MANAGER+ only.
+export const GateExitRequest = z.object({
+  counted_bags: z.number().int().nonnegative().optional(),
+  credit_authorization: z.boolean().optional(),
+  notes: z.string().optional(),
+});
+export type GateExitRequest = z.infer<typeof GateExitRequest>;
 
 export const UpdateOutboundWeightRequest = z.object({
   outbound_weight_kg: z.number().positive(),
@@ -43,8 +55,15 @@ export const OutboundEventResponse = z.object({
   owner_party_id_snapshot: z.string().uuid().nullable(),
   owner_party_name: z.string().nullable(),
   vehicle_number: z.string().nullable(),
+  driver_name: z.string().nullable(),
+  driver_phone: z.string().nullable(),
+  bilty_number: z.string().nullable(),
   dispatch_note_number: z.string().nullable(),
   invoice_id: z.string().uuid().nullable(),
+  credit_authorized_at: z.string().nullable(),
+  gate_exited_at: z.string().nullable(),
+  gate_count: z.number().nullable(),
+  gate_mismatch_flag: z.boolean(),
   status: OutboundStatus,
   notes: z.string().nullable(),
   prorated_inbound_weight_kg: z.number().nullable(),
