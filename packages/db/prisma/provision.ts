@@ -124,7 +124,8 @@ async function main() {
         settings: {
           weight_dispute_threshold_kg: 5,
           storage_alert_thresholds: {},
-          gst_registered: Boolean(f.gstRegistered || f.gstNumber),
+          // Tax is charged only when the owner says so; a tax number alone does not switch it on.
+          gst_registered: Boolean(f.gstRegistered),
           number_format: f.numberFormat || 'en-PK',
           // Stored, not left to the code default: it freezes once anything is
           // posted, and a frozen value has to be a stored one (docs/25 L-05).

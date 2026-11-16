@@ -119,7 +119,8 @@ describe('Phase 12 facility settings', () => {
     const s = JSON.parse(res.body).data.settings;
     expect(s.chamber_capacity_warning_pct).toBe(90);
     expect(s.backdating_max_days).toBe(7);
-    expect(s.gst_default_rate).toBe(18);
+    // No rate until the owner types one: the old 18% default matched no provincial rate (docs/31 TX-1).
+    expect(s.gst_default_rate).toBe(0);
     expect(s.late_payment_surcharge).toEqual({
       enabled: false,
       pct_per_month: 2,

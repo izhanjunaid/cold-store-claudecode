@@ -36,3 +36,4 @@ export * from './vehicle';
 export * from './chart';
 export * from './journal-sources';
 export * from './tariff';
+export * from './tax';

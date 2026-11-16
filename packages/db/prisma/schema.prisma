@@ -963,6 +963,8 @@ model Invoice {
   surchargeOfInvoiceId String?    @map("surcharge_of_invoice_id") @db.Uuid
   /// Rent charged up to period_end with the goods still in the room (0051).
   rentPeriodBill       Boolean    @default(false) @map("rent_period_bill")
+  /// The tax rule this bill was taxed under, as named when it was made (0054).
+  taxLabel             String?    @map("tax_label") @db.VarChar(100)
 
   facility        Facility            @relation(fields: [facilityId], references: [id])
   surchargeOf     Invoice?            @relation("InvoiceSurcharge", fields: [surchargeOfInvoiceId], references: [id])

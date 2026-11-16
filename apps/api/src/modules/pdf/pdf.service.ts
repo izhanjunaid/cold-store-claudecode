@@ -248,6 +248,8 @@ export interface InvoicePdfData {
   discountLabel: string | null;
   discountAmountPkr: number;
   gstRate: number;
+  /** The rule the bill was taxed under; "GST" when absent (bills made before rules). */
+  taxLabel?: string | null;
   gstAmountPkr: number;
   totalPkr: number;
   amountPaidPkr: number;

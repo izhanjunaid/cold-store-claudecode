@@ -95,6 +95,8 @@ export const InvoiceResponse = z.object({
   discount_value: z.number().nullable(),
   discount_amount_pkr: z.number(),
   gst_rate: z.number(),
+  /** The tax rule the bill was taxed under; null on bills made before rules, which read "GST". */
+  tax_label: z.string().nullable().optional(),
   gst_amount_pkr: z.number(),
   total_pkr: z.number(),
   /** Receipts allocated to the invoice. */

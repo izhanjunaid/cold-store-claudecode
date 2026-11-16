@@ -313,7 +313,7 @@
       </tr>
       {{/if}}
       <tr>
-        <td class="label">GST ({{gstRate}}%)</td>
+        <td class="label">{{#if taxLabel}}{{taxLabel}}{{else}}GST{{/if}} ({{gstRate}}%)</td>
         <td class="value">{{money gstAmountPkr}}</td>
       </tr>
       <tr class="total-row">

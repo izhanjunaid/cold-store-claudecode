@@ -1,4 +1,5 @@
 import type { Prisma, RateType, BookType } from '@coldchain/db';
+import { taxOnGoods } from '@coldchain/shared';
 import { invoiceTotals } from './invoice-totals';
 import { computeStorageCharge, billingPeriodStart } from './storage-charge';
 import { receivableParty, RECEIVABLE_PARTY_SELECT } from '../party/receivable-party';
@@ -42,6 +43,8 @@ export interface StorageInvoicePricing {
   gstRate: number;
   gstAmount: number;
   total: number;
+  /** The rule the tax was charged under, to be kept on the bill. */
+  taxLabel: string | null;
 }
 
 /**
@@ -82,13 +85,15 @@ export async function priceStorageInvoice(
   const settings = await settingsOn(tx, params.facilityId, params.periodEnd);
   // The informal book carries no sales tax: nothing settles KATCHI output tax,
   // so charging it would only grow a liability no return ever clears (docs/25 R-06).
-  const gstRate = settings.gst_registered && params.bookType === 'PACCI' ? settings.gst_default_rate : 0;
+  const goods = await tx.lot.findUnique({ where: { id: params.lotId }, select: { commodityId: true } });
+  const tax = params.bookType === 'PACCI' ? taxOnGoods(settings, goods?.commodityId) : { ratePct: 0, label: null };
+  const gstRate = tax.ratePct;
   const { subTotal, gst: gstAmount, total } = invoiceTotals({
     lineAmounts: [charge.amountPkr],
     gstRate,
     bookType: params.bookType,
   });
-  return { charge, subTotal, gstRate, gstAmount, total };
+  return { charge, subTotal, gstRate, gstAmount, total, taxLabel: tax.label };
 }
 
 // Shared by buildInvoiceFromOutbound (period = latest ownership -> outbound
@@ -99,7 +104,7 @@ async function createDraftInvoice(
   tx: Prisma.TransactionClient,
   params: DraftInvoiceParams,
 ): Promise<BuiltInvoice> {
-  const { charge, subTotal, gstRate, gstAmount, total } = await priceStorageInvoice(tx, params);
+  const { charge, subTotal, gstRate, gstAmount, total, taxLabel } = await priceStorageInvoice(tx, params);
 
   return tx.invoice.create({
     data: {
@@ -114,6 +119,7 @@ async function createDraftInvoice(
       periodEnd: params.periodEnd,
       subTotalPkr: subTotal,
       gstRate,
+      taxLabel,
       gstAmountPkr: gstAmount,
       totalPkr: total,
       amountPaidPkr: 0,
