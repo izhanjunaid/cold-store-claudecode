@@ -1,4 +1,5 @@
 import type { Prisma } from '@coldchain/db';
+import { storeNumber } from '../../common/store-number';
 import { advisoryXactLock } from '../../common/advisory-lock';
 
 export function formatDispatchNoteNumber(date: Date, next: number): string {
@@ -21,6 +22,10 @@ export async function generateDispatchNoteNumber(
   facilityId: string,
   date: Date,
 ): Promise<string> {
+  // The store's own numbering, if it set one (docs/32 2.9); otherwise the built-in one below.
+  const own = await storeNumber(tx, facilityId, 'dispatch_note', date);
+  if (own) return own;
+
   const prefix = dispatchNotePrefix(date);
   const lockKey = `${facilityId}:${prefix}`;
 

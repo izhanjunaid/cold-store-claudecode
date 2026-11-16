@@ -1,5 +1,6 @@
 import type { Prisma } from '@coldchain/db';
 import { advisoryXactLock } from '../../common/advisory-lock';
+import { storeNumber } from '../../common/store-number';
 
 /**
  * Format a lot number from a date + sequence suffix.
@@ -32,6 +33,10 @@ export async function generateLotNumber(
   facilityId: string,
   date: Date,
 ): Promise<string> {
+  // The store's own numbering, if it set one (docs/32 2.9); otherwise the built-in one below.
+  const own = await storeNumber(tx, facilityId, 'lot', date);
+  if (own) return own;
+
   const prefix = lotNumberPrefix(date);
   const lockKey = `${facilityId}:${prefix}`;
 
