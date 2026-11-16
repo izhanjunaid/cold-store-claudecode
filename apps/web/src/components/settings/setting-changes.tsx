@@ -25,6 +25,9 @@ const LABEL: Record<string, string> = {
   hide_weights: 'Weights hidden',
   book_only_trucks_inside: 'Book only trucks inside the gate',
   transfer_rent_rule: 'Rent when goods change owner',
+  peshgi_leave_rule: 'Goods securing unpaid peshgi',
+  peshgi_limit_per_unit_pkr: 'Most peshgi per unit (PKR)',
+  bill_farmer_lots_to_arhti: 'Arhtis pay for their farmers',
 };
 
 function show(value: unknown): string {

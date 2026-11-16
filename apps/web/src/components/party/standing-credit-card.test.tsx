@@ -57,7 +57,7 @@ describe('StandingCreditCard', () => {
   it("a first approval starts from the party's credit limit, and says so", async () => {
     renderCard({ creditLimitPkr: 250_000 });
     await screen.findByText('Not approved'); // the button is disabled while the card loads
-    fireEvent.click(screen.getByRole('button', { name: 'Approve credit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open a khata' }));
     expect(await screen.findByLabelText(/Most the party may owe/)).toHaveValue(250000);
     expect(screen.getByText(/This party's credit limit is Rs\s?250,000/)).toBeInTheDocument();
   });
@@ -65,7 +65,7 @@ describe('StandingCreditCard', () => {
   it('with no credit limit set, the ceiling starts empty and no limit is mentioned', async () => {
     renderCard({ creditLimitPkr: null });
     await screen.findByText('Not approved'); // the button is disabled while the card loads
-    fireEvent.click(screen.getByRole('button', { name: 'Approve credit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open a khata' }));
     expect(await screen.findByLabelText(/Most the party may owe/)).toHaveValue(null);
     expect(screen.queryByText(/credit limit is/)).not.toBeInTheDocument();
   });
@@ -74,14 +74,14 @@ describe('StandingCreditCard', () => {
     renderCard();
     expect(await screen.findByText('Not approved')).toBeInTheDocument();
     expect(screen.getByText(/waits for a manager at the gate/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Approve credit' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Open a khata' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Revoke' })).not.toBeInTheDocument();
   });
 
   it('approving sends the ceiling and the date, and nothing for an empty note', async () => {
     renderCard();
     await screen.findByText('Not approved'); // loaded: the button is disabled until then
-    fireEvent.click(screen.getByRole('button', { name: 'Approve credit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open a khata' }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     const submit = screen.getAllByRole('button', { name: 'Approve credit' }).at(-1)!;
     expect(submit).toBeDisabled(); // no ceiling yet
@@ -123,7 +123,7 @@ describe('StandingCreditCard', () => {
     renderCard();
     expect(await screen.findByText('Credit approved')).toBeInTheDocument();
     expect(screen.queryByText(/750,000/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /approve credit|change|revoke/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /open a khata|approve credit|change|revoke/i })).not.toBeInTheDocument();
   });
 
   it('says so when an approval has lapsed', async () => {

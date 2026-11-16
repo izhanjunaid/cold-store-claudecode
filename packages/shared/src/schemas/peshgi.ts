@@ -19,6 +19,8 @@ export const IssuePeshgiRequest = z.object({
   source_asset_account_code: z.string().regex(/^[0-9]+$/).optional(),
   book_type: BookType.optional(),
   notes: z.string().optional(),
+  /** The lots that secure this peshgi; left out, it is secured by all the client's goods. */
+  lot_ids: z.array(z.string().uuid()).max(200).optional(),
 });
 export type IssuePeshgiRequestType = z.infer<typeof IssuePeshgiRequest>;
 
