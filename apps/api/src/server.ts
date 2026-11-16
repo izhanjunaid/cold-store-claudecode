@@ -1,5 +1,6 @@
 import { buildApp } from './app';
 import { startNotificationScheduler } from './modules/notifications/scheduler';
+import { closePrintEngine } from './modules/pdf/pdf.service';
 
 async function start() {
   const app = await buildApp();
@@ -9,6 +10,7 @@ async function start() {
   const scheduler = startNotificationScheduler(app);
   app.addHook('onClose', async () => {
     if (scheduler) clearInterval(scheduler);
+    await closePrintEngine();
   });
 
   try {

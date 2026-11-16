@@ -163,6 +163,7 @@
 
   <div class="header">
     <h1>{{facilityName}}</h1>
+    {{#if facilityContact}}<div class="subtitle">{{facilityContact}}</div>{{/if}}
     <div class="subtitle">Cold Storage — {{facilityCity}} | Ownership Transfer Acknowledgment</div>
     <div class="lot-number">{{parentLotNumber}}{{#if childLotNumber}} → {{childLotNumber}}{{/if}}</div>
     <div class="transfer-type">{{transferType}} TRANSFER</div>

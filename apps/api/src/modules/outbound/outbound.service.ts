@@ -4,7 +4,7 @@ import type { PrismaClient, Prisma } from '@coldchain/db';
 import { Errors } from '../../common/errors';
 import { OutboundRepository, type OutboundWithRelations } from './outbound.repository';
 import { generateDispatchNoteNumber } from './dispatch-note-number';
-import { renderDispatchNote } from '../pdf/pdf.service';
+import { renderDispatchNote, storeContact } from '../pdf/pdf.service';
 import { buildInvoiceFromOutbound } from '../invoice/invoice.builder';
 import { reconcileWithdrawal, type PlacementInput } from '../lot/placement.service';
 import { roleAtLeast } from '../../plugins/auth';
@@ -387,6 +387,7 @@ export class OutboundService {
     const pdf = await renderDispatchNote({
       facilityName: facility?.name ?? 'Cold Store',
       facilityCity: facility?.city ?? 'Lahore',
+      facilityContact: storeContact(facility),
       dispatchNoteNumber: ob.dispatchNoteNumber ?? id.slice(0, 8),
       lotNumber: ob.lot.lotNumber,
       outboundDate: ob.outboundDate.toISOString().slice(0, 10),

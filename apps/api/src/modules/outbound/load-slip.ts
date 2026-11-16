@@ -3,7 +3,7 @@ import { BUSINESS_TIME_ZONE, normalizePlate, round2, sumMoney } from '@coldchain
 import { Errors } from '../../common/errors';
 import { standingCreditCover } from '../credit-approval/credit-approval.service';
 import { openLoads } from '../gate-pass/open-load';
-import type { LoadSlipData } from '../pdf/pdf.service';
+import { storeContact, type LoadSlipData } from '../pdf/pdf.service';
 
 /** A moment on the facility's clock, as the slip prints it ("21 Oct 2026, 03:30"). */
 export const slipTime = (at: Date) =>
@@ -135,11 +135,12 @@ export async function buildLoadSlip(
     credit.push({ partyName: party.name, amountPkr: owed, authorizedBy: authorizer?.name ?? '—', standing });
   }
 
-  const facility = await db.facility.findUniqueOrThrow({ where: { id: facilityId }, select: { name: true, city: true } });
+  const facility = await db.facility.findUniqueOrThrow({ where: { id: facilityId }, select: { name: true, city: true, address: true, phone: true, gstNumber: true } });
   const printer = await db.user.findUnique({ where: { id: printedBy }, select: { name: true } });
   return {
     facilityName: facility.name,
     facilityCity: facility.city,
+    facilityContact: storeContact(facility),
     passNumber: pass.passNumber,
     vehicleNumber: pass.vehicleNumber,
     driverName: pass.driverName,

@@ -110,3 +110,22 @@ describe('storage-receipt template — the unit of the goods (docs/32 2.4)', () 
     expect(renderStorageReceiptHtml(SAMPLE)).toContain('Bags (Accepted)');
   });
 });
+
+describe("the store's own details on a paper (docs/32 section 2.9)", () => {
+  it('builds one line from address, phone and tax number, leaving empty parts out', async () => {
+    const { storeContact } = await import('../pdf.service');
+    expect(storeContact({ address: '12 Multan Road', phone: '042-111', gstNumber: '1234567-8' })).toBe(
+      '12 Multan Road  ·  Tel 042-111  ·  NTN / STRN 1234567-8',
+    );
+    expect(storeContact({ address: ' ', phone: '0300-1', gstNumber: null })).toBe('Tel 0300-1');
+    expect(storeContact({ address: null, phone: null, gstNumber: null })).toBeNull();
+    expect(storeContact(null)).toBeNull();
+  });
+
+  it('prints the line under the store name, and nothing when the store typed none', () => {
+    const withIt = renderStorageReceiptHtml({ ...SAMPLE, facilityContact: '12 Multan Road  ·  Tel 042-111' });
+    expect(withIt).toContain('12 Multan Road');
+    expect(withIt.indexOf('12 Multan Road')).toBeGreaterThan(withIt.indexOf('Test Cold Store'));
+    expect(renderStorageReceiptHtml(SAMPLE)).not.toContain('Tel ');
+  });
+});

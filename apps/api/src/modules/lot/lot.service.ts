@@ -10,7 +10,7 @@ import { receivableParty } from '../party/receivable-party';
 import { roleAtLeast } from '../../plugins/auth';
 import { resolveFacilitySettings } from '../facility/facility.service';
 import { generateLotNumber } from './lot-number';
-import { renderStorageReceipt } from '../pdf/pdf.service';
+import { renderStorageReceipt, storeContact } from '../pdf/pdf.service';
 import type { StorageReceiptData } from '../pdf/pdf.service';
 import { recordedKg } from '../../common/weight';
 
@@ -441,7 +441,7 @@ export class LotService {
     // Fetch facility separately (not in standard include)
     const facility = await this.prisma.facility.findUnique({
       where: { id: facilityId },
-      select: { name: true, city: true, settings: true },
+      select: { name: true, city: true, settings: true, address: true, phone: true, gstNumber: true },
     });
     const settings = resolveFacilitySettings(facility?.settings ?? null);
     const numberLocale = settings.number_format;
@@ -451,6 +451,7 @@ export class LotService {
     const data: StorageReceiptData = {
       facilityName: facility?.name ?? 'ColdChain',
       facilityCity: facility?.city ?? '',
+      facilityContact: storeContact(facility),
       lotNumber: typedLot.lotNumber,
       inboundDate: typedLot.inboundDate.toISOString().slice(0, 10),
       entryDate: typedLot.entryDate.toISOString().slice(0, 10),

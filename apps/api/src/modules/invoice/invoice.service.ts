@@ -2,7 +2,7 @@ import type { PrismaClient, Prisma } from '@coldchain/db';
 import { Errors } from '../../common/errors';
 import { InvoiceRepository, type InvoiceWithRelations } from './invoice.repository';
 import { generateInvoiceNumber } from './invoice-number';
-import { renderInvoice } from '../pdf/pdf.service';
+import { renderInvoice, storeContact } from '../pdf/pdf.service';
 import { lockRow } from '../../common/row-lock';
 import { round2, toIsoDate } from '@coldchain/shared';
 import { settlementOf, SETTLEMENT_INCLUDE } from './invoice-settlement';
@@ -369,6 +369,7 @@ export class InvoiceService {
     const pdf = await renderInvoice({
       facilityName: facility?.name ?? 'Cold Store',
       facilityCity: facility?.city ?? 'Lahore',
+      facilityContact: storeContact(facility),
       invoiceNumber: inv.invoiceNumber ?? inv.id.slice(0, 8),
       lotNumber: inv.lot.lotNumber,
       billingPartyName: inv.billingParty.name,
