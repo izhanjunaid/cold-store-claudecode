@@ -1,0 +1,120 @@
+'use client';
+
+import { useCallback, useContext, useSyncExternalStore } from 'react';
+import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
+import { apiClient } from '@/lib/api-client';
+import { qk } from '@/lib/query-keys';
+
+/**
+ * The words on screen (docs/32 section 2.9).
+ *
+ * Screens are written in English and read their labels through `t('Owner party')`. Two
+ * things can change what is shown:
+ *   - the language: Urdu for the munshi's screens, chosen per person (kept on his own
+ *     computer), with the store's default behind it;
+ *   - the store's own word for a thing: a store that says "Chamber" for "Room" sets that
+ *     once on the Settings screen and every screen that uses `t` follows.
+ *
+ * A phrase with no Urdu here shows in English, so a screen is never blank. The Urdu was
+ * written by the developer and has not been checked by a munshi: see docs/30.
+ */
+export type Language = 'en' | 'ur';
+
+export const URDU: Record<string, string> = {
+  // Arrival (amad)
+  'New Inbound Lot': 'نئی آمد',
+  Consignment: 'مال کی آمد',
+  Goods: 'مال',
+  'Storage & Logistics': 'ذخیرہ اور گاڑی',
+  'Rack Placement (optional)': 'ریک میں جگہ (اختیاری)',
+  'Owner party': 'مالک',
+  'Bill a different party': 'بل کسی اور کے نام',
+  'Billing party': 'بل والی پارٹی',
+  'Book type': 'کھاتے کی قسم',
+  Commodity: 'جنس',
+  Variety: 'قسم',
+  Quantity: 'تعداد',
+  'Accepted weight': 'تولا ہوا وزن',
+  'Declared weight': 'بتایا ہوا وزن',
+  'Dispute note': 'وزن کے فرق کی وجہ',
+  'Inbound date': 'آمد کی تاریخ',
+  'Marka / brand mark': 'مارکہ',
+  Notes: 'نوٹ',
+  'Quality grade': 'درجہ',
+  'Rate plan': 'کرایہ',
+  Room: 'کمرہ',
+  'Vehicle number': 'گاڑی نمبر',
+  // Withdrawal (nikasi)
+  Lot: 'لاٹ',
+  Owner: 'مالک',
+  'Current Balance': 'موجودہ مال',
+  'Pick from': 'یہاں سے اٹھائیں',
+  'Withdrawal type': 'نکاسی کی قسم',
+  Partial: 'کچھ مال',
+  Full: 'سارا مال',
+  'Outbound date': 'نکاسی کی تاریخ',
+  'Receiving party': 'مال لینے والا',
+  'Dispatch Desk': 'نکاسی ڈیسک',
+};
+
+const KEY = 'coldchain.language';
+const listeners = new Set<() => void>();
+const subscribe = (fn: () => void) => {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+};
+const stored = (): Language | null => {
+  try {
+    const v = window.localStorage.getItem(KEY);
+    return v === 'ur' || v === 'en' ? v : null;
+  } catch {
+    return null;
+  }
+};
+
+/** The person's own choice of language, kept on this computer. */
+export function setLanguage(lang: Language) {
+  try {
+    window.localStorage.setItem(KEY, lang);
+  } catch {
+    /* private mode: the choice lasts for this page only */
+  }
+  listeners.forEach((fn) => fn());
+}
+
+interface WordSettings {
+  settings?: { language?: Language; words?: Record<string, string> };
+}
+const detached = new QueryClient();
+
+export function useWords() {
+  const client = useContext(QueryClientContext);
+  const { data } = useQuery(
+    {
+      queryKey: qk.facility.me,
+      queryFn: () => apiClient<WordSettings>('/v1/facilities/me'),
+      staleTime: 5 * 60 * 1000,
+      enabled: client !== undefined,
+    },
+    client ?? detached,
+  );
+  const own = useSyncExternalStore(subscribe, stored, () => null);
+  const lang: Language = own ?? data?.settings?.language ?? 'en';
+  const words = data?.settings?.words;
+
+  const t = useCallback(
+    (phrase: string): string => {
+      // The store's own word wins in either language; then Urdu; then the phrase itself.
+      const renamed = words?.[phrase];
+      if (renamed) return renamed;
+      return lang === 'ur' ? (URDU[phrase] ?? phrase) : phrase;
+    },
+    [lang, words],
+  );
+  return { t, lang };
+}
+
+/** A phrase in JSX: `<T>Owner</T>`. */
+export function T({ children }: { children: string }) {
+  return <>{useWords().t(children)}</>;
+}

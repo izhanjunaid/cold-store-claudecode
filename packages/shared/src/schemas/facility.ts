@@ -140,6 +140,10 @@ export const FacilitySettings = z.object({
   // gst_registered / gst_default_rate pair above is still honoured for a store that has not moved.
   tax_rules: z.array(TaxRule).max(10),
   // Own document numbers, per paper (docs/32 2.9). Empty = the built-in numbering for every paper.
+  // Words on screen (docs/32 2.9): the store's default language, and its own word for a thing
+  // ("Room" -> "Chamber"). Display only, so they carry no date.
+  language: z.enum(['en', 'ur']),
+  words: z.record(z.string().min(1).max(60), z.string().max(60)),
   numbering: z.object({
     lot: PaperNumbering.optional(),
     dispatch_note: PaperNumbering.optional(),
@@ -189,6 +193,8 @@ export const DEFAULT_FACILITY_SETTINGS: FacilitySettingsType = {
   bill_farmer_lots_to_arhti: false,
   tax_rules: [],
   numbering: {},
+  language: 'en',
+  words: {},
 };
 
 /** One saved change of one business setting and the day it takes effect (docs/32 section 2.2). */
