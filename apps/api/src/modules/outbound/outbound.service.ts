@@ -1,3 +1,4 @@
+import { missingRequiredField } from '@coldchain/shared';
 import { unpaidPeshgiOnLot } from '../peshgi/secured-stock';
 import { lotUnit } from '../../common/lot-unit';
 import type { PrismaClient, Prisma } from '@coldchain/db';
@@ -87,6 +88,8 @@ export class OutboundService {
     facilityId: string;
     createdBy: string;
     userRole?: string;
+    /** Holds entries.backdate. Left out (internal callers), the old MANAGER+ rule decides. */
+    canBackdate?: boolean;
     lotId: string;
     withdrawalType: string;
     quantityWithdrawnBags: number;
@@ -178,10 +181,18 @@ export class OutboundService {
       // MANAGER, no future date, and backdating only within the configured window.
       const today = businessDate();
       const isManager = roleAtLeast(params.userRole, 'MANAGER');
-      if (!isManager && params.outboundDate > today) {
+      const mayDate = params.canBackdate ?? isManager;
+      if (!mayDate && params.outboundDate > today) {
         throw Errors.DATE_IN_FUTURE('outbound_date');
       }
       const settings = await settingsOn(tx, params.facilityId);
+      // Fields this store requires on the withdrawal form (docs/32 2.10).
+      const missing = missingRequiredField(settings.field_rules, 'withdrawal', {
+        vehicle_number: params.vehicleNumber,
+        receiving_party_id: params.receivingPartyId,
+        notes: params.notes,
+      });
+      if (missing) throw Errors.VALIDATION_ERROR(`${missing.label} is required at this store`, missing.field);
       // C3 D2: with the owner's switch on, anyone below manager books a truck the gate has logged in. The
       // release matches a truck to its load by plate, so a typed plate can hide a load from the gate. Passes
       // are read unlocked: a booking can land on a truck that is leaving at that moment, which only holds
@@ -197,7 +208,7 @@ export class OutboundService {
         if (!inside.some((p) => normalizePlate(p.vehicleNumber) === wanted)) throw Errors.OUTBOUND_TRUCK_NOT_INSIDE();
       }
       const maxBackdateDays = settings.backdating_max_days;
-      if (maxBackdateDays !== null && !isManager) {
+      if (maxBackdateDays !== null && !mayDate) {
         if (params.outboundDate < addDays(today, -maxBackdateDays)) {
           throw Errors.BACKDATING_LIMIT_EXCEEDED(maxBackdateDays);
         }

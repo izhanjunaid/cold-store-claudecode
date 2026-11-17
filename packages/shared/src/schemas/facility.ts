@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { TaxRule } from '../tax';
+import { FieldRulesSchema } from '../field-rules';
 
 export const LatePaymentSurchargeRule = z.object({
   enabled: z.boolean(),
@@ -142,6 +143,8 @@ export const FacilitySettings = z.object({
   // Own document numbers, per paper (docs/32 2.9). Empty = the built-in numbering for every paper.
   // Words on screen (docs/32 2.9): the store's default language, and its own word for a thing
   // ("Room" -> "Chamber"). Display only, so they carry no date.
+  // Fields a store hides or requires on the arrival and withdrawal forms (docs/32 2.10, ../field-rules.ts).
+  field_rules: FieldRulesSchema,
   language: z.enum(['en', 'ur']),
   words: z.record(z.string().min(1).max(60), z.string().max(60)),
   numbering: z.object({
@@ -195,6 +198,7 @@ export const DEFAULT_FACILITY_SETTINGS: FacilitySettingsType = {
   numbering: {},
   language: 'en',
   words: {},
+  field_rules: {},
 };
 
 /** One saved change of one business setting and the day it takes effect (docs/32 section 2.2). */

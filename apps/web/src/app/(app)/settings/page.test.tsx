@@ -191,3 +191,18 @@ describe('Settings — document numbers (docs/32 section 2.9)', () => {
     expect(await save()).toMatchObject({ numbering: { receipt: { code: 'RB1', period: 'none', start: 4501, width: 4 } } });
   });
 });
+
+describe('Settings — form fields (docs/32 section 2.10)', () => {
+  it('a field set to "Must be filled" or "Hidden" is saved; optional fields are not listed', async () => {
+    renderPage();
+    fireEvent.change(await screen.findByLabelText('Arrival form: Marka / brand mark'), { target: { value: 'REQUIRED' } });
+    fireEvent.change(screen.getByLabelText('Withdrawal form: Notes'), { target: { value: 'HIDDEN' } });
+    // Weight and the plate at withdrawal can be required but not hidden.
+    expect(screen.getByLabelText('Arrival form: Accepted weight').querySelectorAll('option')).toHaveLength(2);
+    expect(screen.getByLabelText('Withdrawal form: Vehicle number').querySelectorAll('option')).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole('button', { name: /save settings/i })[0]!);
+    await waitFor(() => expect(apiClient.mock.calls.some(([, o]) => (o as { method?: string })?.method === 'PATCH')).toBe(true));
+    const body = apiClient.mock.calls.find(([, o]) => (o as { method?: string })?.method === 'PATCH')![1].body.settings;
+    expect(body.field_rules).toEqual({ 'arrival.marka': 'REQUIRED', 'withdrawal.notes': 'HIDDEN' });
+  });
+});

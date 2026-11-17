@@ -43,6 +43,7 @@ import {
 } from '@/components/rack-allocation-editor';
 import { useUnits } from '@/lib/units';
 import { useWords } from '@/lib/words';
+import { useFieldRules } from '@/lib/field-rules';
 
 const lotSchema = z
   .object({
@@ -161,6 +162,8 @@ export default function LotCreatePage() {
   // The unit of the goods chosen: bags for potatoes, crates for apples.
   const unit = useUnits().of(commodityId);
   const { t } = useWords();
+  // Fields this store hides or requires (docs/32 2.10).
+  const rule = useFieldRules();
   const bothWeights = declared > 0 && accepted > 0;
   const variancePct = bothWeights ? (Math.abs(accepted - declared) / declared) * 100 : 0;
   const varianceKg = bothWeights ? Math.abs(accepted - declared) : 0;
@@ -334,31 +337,40 @@ export default function LotCreatePage() {
                   setAllocationRows([]);
                 }}
               />
-              <SelectField
-                control={control}
-                name="variety_id"
-                label={t('Variety')}
-                placeholder="None"
-                options={filteredVarieties.map((v) => ({ value: v.id, label: v.name }))}
-              />
-              <SelectField
-                control={control}
-                name="quality_grade_inbound"
-                label={t('Quality grade')}
-                placeholder="Not graded"
-                options={[
-                  { value: 'A', label: 'Grade A' },
-                  { value: 'B', label: 'Grade B' },
-                  { value: 'C', label: 'Grade C' },
-                ]}
-              />
-              <TextField
-                control={control}
-                name="marka"
-                label={t('Marka / brand mark')}
-                placeholder="e.g. ABC Farms"
-                maxLength={100}
-              />
+              {rule('arrival.variety_id') !== 'HIDDEN' && (
+                <SelectField
+                  control={control}
+                  name="variety_id"
+                  required={rule('arrival.variety_id') === 'REQUIRED'}
+                  label={t('Variety')}
+                  placeholder="None"
+                  options={filteredVarieties.map((v) => ({ value: v.id, label: v.name }))}
+                />
+              )}
+              {rule('arrival.quality_grade_inbound') !== 'HIDDEN' && (
+                <SelectField
+                  control={control}
+                  name="quality_grade_inbound"
+                  required={rule('arrival.quality_grade_inbound') === 'REQUIRED'}
+                  label={t('Quality grade')}
+                  placeholder="Not graded"
+                  options={[
+                    { value: 'A', label: 'Grade A' },
+                    { value: 'B', label: 'Grade B' },
+                    { value: 'C', label: 'Grade C' },
+                  ]}
+                />
+              )}
+              {rule('arrival.marka') !== 'HIDDEN' && (
+                <TextField
+                  control={control}
+                  name="marka"
+                  required={rule('arrival.marka') === 'REQUIRED'}
+                  label={t('Marka / brand mark')}
+                  placeholder="e.g. ABC Farms"
+                  maxLength={100}
+                />
+              )}
             </EntryGroup>
 
             <EntryGroup title={weightsShown ? 'Weights' : 'Quantity'} columns={6}>
@@ -385,6 +397,7 @@ export default function LotCreatePage() {
                   <NumberField
                     control={control}
                     name="accepted_weight_kg"
+                    required={rule('arrival.accepted_weight_kg') === 'REQUIRED'}
                     label={t('Accepted weight')}
                     min={0.01}
                     step="0.01"
@@ -449,22 +462,28 @@ export default function LotCreatePage() {
                 ]}
                 className="xl:col-span-2"
               />
-              <MaskedField
-                control={control}
-                name="vehicle_number"
-                label={t('Vehicle number')}
-                mask="vehicle"
-                className="xl:col-span-2"
-              >
-                {/* The trucks the gate has logged in: one tap gives a plate the gate will match. Never strict here. */}
-                <TrucksInsideChips
-                  plates={trucksInside.plates}
-                  value={vehicleNumber ?? ''}
-                  onPick={(plate) => setValue('vehicle_number', MASKS.vehicle(plate), { shouldDirty: true })}
-                />
-              </MaskedField>
+              {rule('arrival.vehicle_number') !== 'HIDDEN' && (
+                <MaskedField
+                  control={control}
+                  name="vehicle_number"
+                  required={rule('arrival.vehicle_number') === 'REQUIRED'}
+                  label={t('Vehicle number')}
+                  mask="vehicle"
+                  className="xl:col-span-2"
+                >
+                  {/* The trucks the gate has logged in: one tap gives a plate the gate will match. Never strict here. */}
+                  <TrucksInsideChips
+                    plates={trucksInside.plates}
+                    value={vehicleNumber ?? ''}
+                    onPick={(plate) => setValue('vehicle_number', MASKS.vehicle(plate), { shouldDirty: true })}
+                  />
+                </MaskedField>
+              )}
               <DateField control={control} name="inbound_date" label={t('Inbound date')} className="xl:col-span-2" />
-              <TextareaField control={control} name="notes" label={t('Notes')} rows={1} className="xl:col-span-2" />
+              {rule('arrival.notes') !== 'HIDDEN' && (
+                <TextareaField control={control} name="notes"
+                  required={rule('arrival.notes') === 'REQUIRED'} label={t('Notes')} rows={1} className="xl:col-span-2" />
+              )}
             </EntryGroup>
 
             {chamberId && racks.length > 0 && (

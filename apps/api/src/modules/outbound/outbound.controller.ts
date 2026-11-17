@@ -62,6 +62,7 @@ export async function outboundRoutes(app: FastifyInstance) {
         facilityId: request.user!.facilityId,
         createdBy: request.user!.userId,
         userRole: request.user!.role,
+        canBackdate: (await app.ensurePermissions(request)).has('entries.backdate'),
         lotId: body.lot_id,
         withdrawalType: body.withdrawal_type,
         quantityWithdrawnBags: body.quantity_withdrawn_bags,
