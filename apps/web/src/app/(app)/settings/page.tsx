@@ -16,6 +16,7 @@ import { PageHeader } from '@/components/layout/page-header';
 import { SoftwareVersion } from '@/components/settings/software-version';
 import { SettingChanges } from '@/components/settings/setting-changes';
 import { TaxRulesEditor } from '@/components/settings/tax-rules-editor';
+import { NumberingEditor, type Numbering } from '@/components/settings/numbering-editor';
 
 import { PageSkeleton } from '@/components/page-skeleton';
 interface Commodity {
@@ -48,6 +49,8 @@ export default function SettingsPage() {
   const [weightThreshold, setWeightThreshold] = useState('5');
   // Tax on bills as named rules (docs/32 2.8). None = no tax.
   const [taxRules, setTaxRules] = useState<TaxRule[]>([]);
+  // The store's own document numbers (docs/32 2.9). Empty = the built-in numbering.
+  const [numbering, setNumbering] = useState<Numbering>({});
   const [numberFormat, setNumberFormat] = useState<'en-PK' | 'en-IN'>('en-PK');
   const [alertThresholds, setAlertThresholds] = useState<Record<string, number>>({});
   const [chamberWarningPct, setChamberWarningPct] = useState('90');
@@ -89,6 +92,7 @@ export default function SettingsPage() {
         setWeightThreshold(String(f.settings.weight_dispute_threshold_kg));
         // A store still on the old single rate shows it as its one rule.
         setTaxRules(taxRulesOf(f.settings));
+        setNumbering(f.settings.numbering ?? {});
         setNumberFormat(f.settings.number_format);
         setAlertThresholds(f.settings.storage_alert_thresholds ?? {});
         setChamberWarningPct(String(f.settings.chamber_capacity_warning_pct ?? 90));
@@ -130,6 +134,8 @@ export default function SettingsPage() {
             weight_dispute_threshold_kg: Number(weightThreshold) || 0,
             storage_alert_thresholds: cleanedThresholds,
             tax_rules: taxRules.filter((r) => r.name.trim() !== ''),
+            // A paper with no code yet is left on the built-in numbering.
+            numbering: Object.fromEntries(Object.entries(numbering).filter(([, r]) => r && r.code)),
             // Kept in step for the previous version of the app, which reads only these two.
             gst_registered: taxRules.length > 0,
             number_format: numberFormat,
@@ -370,6 +376,13 @@ export default function SettingsPage() {
                 <span className="block text-xs text-muted-foreground">No bill at the sale. The buyer pays all the rent not yet billed when the goods leave.</span>
               </span>
             </label>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle className="text-sm">Document numbers</CardTitle></CardHeader>
+          <CardContent>
+            <NumberingEditor value={numbering} onChange={setNumbering} />
           </CardContent>
         </Card>
 

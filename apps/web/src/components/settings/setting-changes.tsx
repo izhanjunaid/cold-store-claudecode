@@ -29,6 +29,7 @@ const LABEL: Record<string, string> = {
   peshgi_limit_per_unit_pkr: 'Most peshgi per unit (PKR)',
   bill_farmer_lots_to_arhti: 'Arhtis pay for their farmers',
   tax_rules: 'Tax on bills',
+  numbering: 'Document numbers',
 };
 
 function show(value: unknown): string {

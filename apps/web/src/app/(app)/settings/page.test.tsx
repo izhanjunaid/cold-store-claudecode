@@ -160,3 +160,34 @@ describe('Settings — tax rules (docs/32 section 2.8)', () => {
     });
   });
 });
+
+describe('Settings — document numbers (docs/32 section 2.9)', () => {
+  const patchBody = () => {
+    const call = apiClient.mock.calls.find(([p, o]) => p === '/v1/facilities/me' && (o as { method?: string })?.method === 'PATCH');
+    return (call?.[1] as { body: { settings: Record<string, unknown> } } | undefined)?.body.settings;
+  };
+  const save = async () => {
+    fireEvent.click(screen.getAllByRole('button', { name: /save settings/i })[0]!);
+    await waitFor(() => expect(patchBody()).toBeDefined());
+    return patchBody()!;
+  };
+
+  it('shows how each paper is numbered now and saves no rule when none is ticked', async () => {
+    renderPage();
+    expect(await screen.findByText('LOT-YYMMDD-0001')).toBeInTheDocument();
+    expect(screen.getByText('RCP-YYYYMM-0001')).toBeInTheDocument();
+    expect(await save()).toMatchObject({ numbering: {} });
+  });
+
+  it('a ticked paper takes the store’s code, one series, and its next number', async () => {
+    renderPage();
+    const row = await screen.findByTestId('numbering-receipt');
+    fireEvent.click(row.querySelector('[role="checkbox"]')!);
+    fireEvent.change(screen.getByLabelText('Payment receipt code'), { target: { value: 'rb-1' } });
+    fireEvent.change(screen.getByLabelText('Payment receipt count starts again'), { target: { value: 'none' } });
+    fireEvent.change(screen.getByLabelText('Payment receipt first number'), { target: { value: '4501' } });
+    // The code keeps only capital letters and digits, and the preview shows the first number.
+    expect(screen.getByText('RB1-4501')).toBeInTheDocument();
+    expect(await save()).toMatchObject({ numbering: { receipt: { code: 'RB1', period: 'none', start: 4501, width: 4 } } });
+  });
+});
