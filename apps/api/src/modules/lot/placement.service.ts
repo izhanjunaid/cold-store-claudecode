@@ -3,7 +3,8 @@ import { roomLoads, spaceTaken } from '../../common/room-load';
 import type { PrismaClient, Prisma } from '@coldchain/db';
 import { businessDate } from '@coldchain/shared';
 import { Errors } from '../../common/errors';
-import { renderPlacementSlip, storeContact } from '../pdf/pdf.service';
+import { renderPlacementSlip } from '../pdf/pdf.service';
+import { storeContact } from '../pdf/store-contact';
 
 type Tx = Prisma.TransactionClient;
 

@@ -11,7 +11,8 @@ import { Errors } from '../../common/errors';
 import { isBlindRole } from '../../common/blind-count';
 import { GatePassRepository } from './gate-pass.repository';
 import { GatePassService } from './gate-pass.service';
-import { renderGatePassReceipt, storeContact } from '../pdf/pdf.service';
+import { renderGatePassReceipt } from '../pdf/pdf.service';
+import { storeContact } from '../pdf/store-contact';
 
 const IdParam = z.object({ id: z.string().uuid() });
 const FormatQuery = z.object({ format: z.enum(['json', 'pdf']).default('json') });

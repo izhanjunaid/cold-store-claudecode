@@ -12,7 +12,8 @@ import { Errors } from '../../common/errors';
 import { JournalEntryService } from '../accounting/journal-entry.service';
 import { PeriodLockService } from '../accounting/period-lock.service';
 import { PeshgiService } from './peshgi.service';
-import { renderLoanAcknowledgment, storeContact } from '../pdf/pdf.service';
+import { renderLoanAcknowledgment } from '../pdf/pdf.service';
+import { storeContact } from '../pdf/store-contact';
 import { resolveFacilitySettings } from '../facility/facility.service';
 
 const IdParam = z.object({ id: z.string().uuid() });

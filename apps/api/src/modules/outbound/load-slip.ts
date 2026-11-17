@@ -3,7 +3,8 @@ import { BUSINESS_TIME_ZONE, normalizePlate, round2, sumMoney } from '@coldchain
 import { Errors } from '../../common/errors';
 import { standingCreditCover } from '../credit-approval/credit-approval.service';
 import { openLoads } from '../gate-pass/open-load';
-import { storeContact, type LoadSlipData } from '../pdf/pdf.service';
+import { type LoadSlipData } from '../pdf/pdf.service';
+import { storeContact } from '../pdf/store-contact';
 
 /** A moment on the facility's clock, as the slip prints it ("21 Oct 2026, 03:30"). */
 export const slipTime = (at: Date) =>

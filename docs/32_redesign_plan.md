@@ -261,6 +261,22 @@ Migration: number patterns are set to today's formats and continue from the last
 
 Clients will notice: their address and phone on papers once entered. Faster printing. A language choice.
 
+**Stage 6 as built (2026-11-22, branch `redesign/stage-6-papers`, on top of Stage 5; local only).**
+
+- **The store's own details on every paper.** Address, phone and tax number, as typed on the Settings screen, print in one line under the store's name on ten papers. A store that typed none prints as before.
+- **Printing is faster.** The print engine is started once and kept running, and no longer waits for a network that the papers never use. Measured on the dev box with a real print: a storage receipt went from about 4 seconds to about 1.3 seconds, and the PDF is the same size byte for byte. (The audit said the print engine could not run on this machine. That was wrong; it runs.)
+- **A store's own document numbers** (Settings, "Document numbers") for the lot, the dispatch note, the bill and the receipt: its own code, when the count starts again (never, every year, month or day), the first number, and the digits. A store carries on from its paper book by giving the next number. A number already used is never given again. A paper the store does not tick keeps the built-in numbering, unchanged.
+- **Urdu on the munshi's two forms** (arrival and withdrawal). Each person switches the language for himself from the menu under his name; the store sets the default. A label with no Urdu yet stays in English.
+- **A store's own word for "Room"** (Settings, "Words on screen").
+
+Not done, with the reason:
+- **Urdu is on two forms only**, and the Urdu words are the developer's own. They must be read by a munshi before a client sees them (the same warning as on the questionnaire). The dispatch desk, the lists and the accountant's screens follow once the words are checked; the mechanism (`lib/words.tsx`) is in place, so adding a screen is adding its phrases.
+- **"Room" is the only word a store can rename from the Settings screen.** The setting holds any word, but only labels read through `t()` follow it, which today are the two munshi forms.
+- **Per paper: which optional fields print, how many copies, copy names, footer text, and the language of the paper.** Not started. The papers already carry Urdu headings beside the English.
+- **A logo on papers.** Not started; it needs file upload, which the app does not have.
+
+Tests: `store-number.integration.test.ts` (five), receipt template tests for the contact line, `words.test.tsx` (seven), Settings screen tests for numbering. A real print was run for the engine change. Checked: API integration 1,105 passed (4 skipped), API unit 315, web 549, `pnpm build` green.
+
 ### Stage 7 — Fields, approvals, roles (2.10)
 Field rules; the single dispatch page; rank rules become permissions.
 
@@ -319,7 +335,7 @@ The three stores, taken from the research:
 | 3 Rent | Built 2026-11-19, PR #56 open, **not merged** | `redesign/stage-3-rent` (on top of Stage 2) | see "Stage 3 as built" |
 | 4 Client terms, arhti, peshgi | Built 2026-11-20, local only (push blocked), **not merged** | `redesign/stage-4-client-terms` (on top of Stage 3) | see "Stage 4 as built"; advance at arrival moved to Stage 8 |
 | 5 Tax | Built 2026-11-21, local only (push blocked), **not merged** | `redesign/stage-5-tax` (on top of Stage 4) | see "Stage 5 as built" |
-| 6 Papers, numbers, words, language | Not started | | |
+| 6 Papers, numbers, words, language | Built 2026-11-22, local only (push blocked), **not merged** | `redesign/stage-6-papers` (on top of Stage 5) | see "Stage 6 as built"; Urdu covers two forms and is unchecked |
 | 7 Fields, approvals, roles | Not started | | |
 | 8 Missing trade features | Not started | | waits partly on the questionnaire |
 | 9 Templates and import | Not started | | |

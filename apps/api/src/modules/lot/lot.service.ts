@@ -10,7 +10,8 @@ import { receivableParty } from '../party/receivable-party';
 import { roleAtLeast } from '../../plugins/auth';
 import { resolveFacilitySettings } from '../facility/facility.service';
 import { generateLotNumber } from './lot-number';
-import { renderStorageReceipt, storeContact } from '../pdf/pdf.service';
+import { renderStorageReceipt } from '../pdf/pdf.service';
+import { storeContact } from '../pdf/store-contact';
 import type { StorageReceiptData } from '../pdf/pdf.service';
 import { recordedKg } from '../../common/weight';
 
