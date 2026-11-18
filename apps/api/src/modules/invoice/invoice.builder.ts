@@ -338,3 +338,51 @@ export async function buildRentPeriodBill(
   if (charge.amountPkr <= 0) return null;
   return createDraftInvoice(tx, params);
 }
+
+/**
+ * Bill the rent owed by units that leave a lot by a count correction (rot, shortage,
+ * unclaimed goods), up to the correction date (docs/32 Stage 8). They never reach a
+ * withdrawal, so without this bill their rent is billed to nobody: the loss docs/31 T-1
+ * found at a partial change of owner.
+ *
+ * The same rule as every rent bill: the whole stay's rent per unit for these units, less
+ * what the lot's period bills already charged per unit. It is NOT itself a period bill:
+ * it covers only the units removed, so it must not be credited to the units still in
+ * the room (rentBilledPerUnit counts period bills for every unit of the lot). Returns
+ * null when nothing is owed: the season rent already billed, or period bills covering it.
+ */
+export async function buildUnitsRemovedBill(
+  tx: Prisma.TransactionClient,
+  args: { facilityId: string; lotId: string; units: number; asOf: Date; createdBy: string },
+): Promise<BuiltInvoice | null> {
+  const lot = await tx.lot.findFirst({
+    where: { id: args.lotId, facilityId: args.facilityId },
+    include: { ratePlan: true, ownershipHistory: { select: { eventType: true, effectiveDate: true } } },
+  });
+  if (!lot) throw new Error(`Lot ${args.lotId} not found`);
+  if (lot.ratePlan.rateType === 'SEASONAL_PER_BAG' && lot.seasonFeeBilled) return null;
+
+  const periodStart = billingPeriodStart(lot);
+  const params: DraftInvoiceParams = {
+    facilityId: args.facilityId,
+    lotId: lot.id,
+    outboundEventId: null,
+    billingPartyId: lot.billingPartyId,
+    bookType: lot.bookType,
+    periodStart,
+    periodEnd: args.asOf,
+    quantityBags: args.units,
+    ratePlanId: lot.ratePlan.id,
+    rateType: lot.ratePlan.rateType,
+    rateAmountPkr: Number(lot.ratePlan.rateAmountPkr),
+    minBillingDays: lot.ratePlan.minBillingDays,
+    tariff: lot.ratePlan.tariff,
+    seasonEndDate: lot.ratePlan.seasonEndDate,
+    seasonFeeBilled: lot.seasonFeeBilled,
+    alreadyBilledPerUnitPkr: await rentBilledPerUnit(tx, lot, periodStart),
+    createdBy: args.createdBy,
+  };
+  const { charge } = await priceStorageInvoice(tx, params);
+  if (charge.amountPkr <= 0) return null;
+  return createDraftInvoice(tx, params);
+}

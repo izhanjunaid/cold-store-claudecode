@@ -22,6 +22,8 @@ export const CONFIGURABLE_FIELDS = [
   // The gate matches a truck to its load by this plate, so it can be required but not hidden.
   { key: 'withdrawal.vehicle_number', form: 'withdrawal', field: 'vehicle_number', label: 'Vehicle number', canHide: false },
   { key: 'withdrawal.receiving_party_id', form: 'withdrawal', field: 'receiving_party_id', label: 'Receiving party', canHide: true },
+  { key: 'withdrawal.collected_by_name', form: 'withdrawal', field: 'collected_by_name', label: 'Collected by', canHide: true },
+  { key: 'withdrawal.collected_by_cnic', form: 'withdrawal', field: 'collected_by_cnic', label: 'Collector CNIC', canHide: true },
   { key: 'withdrawal.notes', form: 'withdrawal', field: 'notes', label: 'Notes', canHide: true },
 ] as const;
 

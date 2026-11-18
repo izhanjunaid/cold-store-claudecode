@@ -202,6 +202,12 @@
 
       <div class="section-title" style="margin-top:3mm">Receiving Party &amp; Vehicle</div>
       <table class="fields">
+        {{#if collectedByName}}
+        <tr>
+          <td class="label">Collected by</td>
+          <td class="value">{{collectedByName}}</td>
+        </tr>
+        {{/if}}
         {{#if receivingPartyName}}
         <tr>
           <td class="label">Receiving Party</td>
@@ -263,6 +269,12 @@
 
       <div class="section-title" style="margin-top:3mm">وصول کنندہ و گاڑی</div>
       <table class="fields">
+        {{#if collectedByName}}
+        <tr>
+          <td class="value">{{collectedByName}}</td>
+          <td class="label" style="text-align:right">مال لینے والا</td>
+        </tr>
+        {{/if}}
         {{#if receivingPartyName}}
         <tr>
           <td class="value">{{receivingPartyName}}</td>
@@ -292,7 +304,7 @@
     </div>
     <div class="signature-box" style="direction:rtl; font-family:'Noto Nastaliq Urdu',serif">
       وصول کنندہ کے دستخط<br/>
-      <strong>{{#if receivingPartyName}}{{receivingPartyName}}{{else}}——{{/if}}</strong>
+      <strong>{{#if collectedByName}}{{collectedByName}}{{else}}{{#if receivingPartyName}}{{receivingPartyName}}{{else}}——{{/if}}{{/if}}</strong>
     </div>
   </div>
 

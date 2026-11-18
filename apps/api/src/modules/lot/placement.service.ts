@@ -203,6 +203,9 @@ export async function reconcileWithdrawal(
     withdrawnBags: number;
     pickedFrom?: PlacementInput[];
     movedBy: string;
+    /** A count correction trims racks too; its timeline entry says so (docs/32 Stage 8). */
+    movementType?: 'WITHDRAWAL_PICK' | 'COUNT_CORRECTION';
+    reason?: string;
   },
 ): Promise<void> {
   const { facilityId, lotId, chamberId, movedBy } = params;
@@ -266,10 +269,11 @@ export async function reconcileWithdrawal(
       data: {
         facilityId,
         lotId,
-        movementType: 'WITHDRAWAL_PICK',
+        movementType: params.movementType ?? 'WITHDRAWAL_PICK',
         fromChamberId: chamberId,
         fromRackId: trim.rackId,
         bags: trim.bags,
+        ...(params.reason ? { reason: params.reason } : {}),
         movedBy,
       },
     });

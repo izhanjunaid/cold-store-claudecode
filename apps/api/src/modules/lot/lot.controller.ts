@@ -1,3 +1,5 @@
+import { CreateCountCorrectionRequest, UndoCountCorrectionRequest } from '@coldchain/shared';
+import { CountCorrectionService } from './count-correction.service';
 import type { FastifyInstance } from 'fastify';
 import {
   CreateLotRequest,
@@ -138,6 +140,50 @@ export async function lotRoutes(app: FastifyInstance) {
       const { id } = request.params as z.infer<typeof IdParam>;
       const result = await placementService.getMovements(request.user!.facilityId, id);
       return sendSuccess(reply, result);
+    },
+  });
+
+  // Count corrections (docs/32 Stage 8). Never served to the gate guard: a correction is a
+  // count, and its note may spell one out.
+  const corrections = new CountCorrectionService(app.prisma);
+  app.route({
+    method: 'GET',
+    url: '/v1/lots/:id/count-corrections',
+    preHandler: [app.authenticate, app.forbidBlindRole],
+    schema: { params: IdParam },
+    handler: async (request, reply) => {
+      const { id } = request.params as z.infer<typeof IdParam>;
+      return sendSuccess(reply, await corrections.list(request.user!.facilityId, id));
+    },
+  });
+  app.route({
+    method: 'POST',
+    url: '/v1/lots/:id/count-corrections',
+    preHandler: [app.authenticate, app.forbidBlindRole, app.requirePermission('lots.correct_count')],
+    schema: { params: IdParam, body: CreateCountCorrectionRequest },
+    handler: async (request, reply) => {
+      const { id } = request.params as z.infer<typeof IdParam>;
+      const body = request.body as z.infer<typeof CreateCountCorrectionRequest>;
+      const user = {
+        userId: request.user!.userId,
+        role: request.user!.role,
+        canBackdate: (await app.ensurePermissions(request)).has('entries.backdate'),
+      };
+      return sendSuccess(reply.status(201), await corrections.create(request.user!.facilityId, user, id, body));
+    },
+  });
+  app.route({
+    method: 'POST',
+    url: '/v1/lots/:id/count-corrections/:correctionId/undo',
+    preHandler: [app.authenticate, app.forbidBlindRole, app.requirePermission('lots.correct_count')],
+    schema: { params: z.object({ id: z.string().uuid(), correctionId: z.string().uuid() }), body: UndoCountCorrectionRequest },
+    handler: async (request, reply) => {
+      const { id, correctionId } = request.params as { id: string; correctionId: string };
+      const { reason } = request.body as z.infer<typeof UndoCountCorrectionRequest>;
+      return sendSuccess(
+        reply,
+        await corrections.undo(request.user!.facilityId, request.user!.userId, request.user!.role, id, correctionId, reason),
+      );
     },
   });
 

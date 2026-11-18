@@ -63,6 +63,8 @@ function formatOutbound(ob: OutboundWithRelations, invoiceId: string | null = nu
     owner_party_id_snapshot: ob.ownerPartyIdSnapshot ?? null,
     owner_party_name: ob.ownerPartySnapshot?.name ?? null,
     vehicle_number: ob.vehicleNumber,
+    collected_by_name: ob.collectedByName ?? null,
+    collected_by_cnic: ob.collectedByCnic ?? null,
     dispatch_note_number: ob.dispatchNoteNumber,
     status: ob.status,
     notes: ob.notes,
@@ -98,6 +100,8 @@ export class OutboundService {
     thirdPartyRelease?: boolean;
     vehicleNumber?: string;
     notes?: string;
+    collectedByName?: string;
+    collectedByCnic?: string;
   }) {
     return this.prisma.$transaction(async (tx) => {
       // Row-lock the lot for the duration of this transaction
@@ -191,6 +195,8 @@ export class OutboundService {
         vehicle_number: params.vehicleNumber,
         receiving_party_id: params.receivingPartyId,
         notes: params.notes,
+        collected_by_name: params.collectedByName,
+        collected_by_cnic: params.collectedByCnic,
       });
       if (missing) throw Errors.VALIDATION_ERROR(`${missing.label} is required at this store`, missing.field);
       // C3 D2: with the owner's switch on, anyone below manager books a truck the gate has logged in. The
@@ -231,6 +237,8 @@ export class OutboundService {
         dispatchNoteNumber,
         status: 'PENDING',
         notes: params.notes ?? null,
+        collectedByName: params.collectedByName?.trim() || null,
+        collectedByCnic: params.collectedByCnic ?? null,
         createdBy: params.createdBy,
       });
 
@@ -404,6 +412,7 @@ export class OutboundService {
       lotNumber: ob.lot.lotNumber,
       outboundDate: ob.outboundDate.toISOString().slice(0, 10),
       receivingPartyName: ob.receivingParty?.name ?? null,
+      collectedByName: ob.collectedByName ?? null,
       ...(await lotUnit(this.prisma, ob.lotId)),
       quantityWithdrawnBags: ob.quantityWithdrawnBags,
       // A facility that hides weights prints none (docs/27).

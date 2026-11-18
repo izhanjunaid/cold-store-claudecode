@@ -109,6 +109,8 @@ export async function billingFixture(app: FastifyInstance) {
       await prisma.journalEntryLine.deleteMany({ where: { journalEntryId: { in: entryIds } } });
       await prisma.journalEntry.deleteMany({ where: { id: { in: entryIds } } });
 
+      // Count corrections point at their lot and at their rent bill (0056).
+      await prisma.lotCountCorrection.deleteMany({ where: { lotId: { in: lotIds } } });
       await prisma.paymentAllocation.deleteMany({ where: { paymentId: { in: paymentIds } } });
       await prisma.partyLoanRepayment.deleteMany({ where: { loanId: { in: loanIds } } });
       await prisma.payment.deleteMany({ where: { id: { in: paymentIds } } });
