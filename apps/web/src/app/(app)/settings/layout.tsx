@@ -12,6 +12,7 @@ const NAV: { href: string; label: string; permission: string }[] = [
   { href: '/settings', label: 'General', permission: 'settings.manage' },
   { href: '/settings/email', label: 'Email', permission: 'settings.manage' },
   { href: '/settings/notifications', label: 'Notifications', permission: 'settings.manage' },
+  { href: '/settings/import', label: 'Import', permission: 'settings.manage' },
   { href: '/settings/users', label: 'Users', permission: 'users.manage' },
   { href: '/settings/permissions', label: 'Permissions', permission: 'permissions.manage' },
   { href: '/settings/activity', label: 'Activity Log', permission: 'audit.view' },
