@@ -141,6 +141,27 @@ describe('LotCreatePage — Save & New', () => {
     expect(screen.getByLabelText(/^Accepted weight/)).toHaveValue(null);
   }, 10_000); // Radix combobox popover + 6 reference-data fetches run past the 5s default in CI.
 
+  it('"Next lot, same truck" keeps the truck, the day, the owner and the room, and clears the goods (docs/31 S-3)', async () => {
+    renderPage();
+    await fillRequiredFields();
+    fireEvent.change(screen.getByLabelText(/^Vehicle number/), { target: { value: 'LEA-1234' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /next lot, same truck/i }));
+
+    await waitFor(() =>
+      expect(apiClient).toHaveBeenCalledWith('/v1/lots', expect.objectContaining({ method: 'POST' })),
+    );
+    expect(push).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(screen.getByTestId('combobox-owner_party_id')).not.toHaveTextContent(/select party/i));
+    expect(screen.getByTestId('combobox-chamber_id')).toHaveTextContent(CHAMBER.name);
+    expect(screen.getByLabelText(/^Inbound date/)).toHaveValue('2026-01-15');
+    expect((screen.getByLabelText(/^Vehicle number/) as HTMLInputElement).value).toMatch(/LEA/);
+    // The goods change from lot to lot on a mixed truck.
+    expect(screen.getByTestId('combobox-commodity_id')).not.toHaveTextContent(COMMODITY.name);
+    expect(screen.getByLabelText(/^Quantity/)).toHaveValue(null);
+  }, 10_000);
+
   it('defaults the inbound date to the viewer\'s local day (the server checks dates against Lahore\'s)', async () => {
     renderPage();
     expect(await screen.findByLabelText(/^Inbound date/)).toHaveValue(localIsoDate());

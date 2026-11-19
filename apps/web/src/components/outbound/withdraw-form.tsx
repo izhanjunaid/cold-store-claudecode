@@ -83,6 +83,9 @@ export function WithdrawForm({ lotId, variant = 'page', onCreated, onCancel, pla
     third_party_release: false,
     vehicle_number: fixedPlate ? MASKS.vehicle(fixedPlate) : '',
     notes: '',
+    // Who takes the goods away (docs/31 W-1).
+    collected_by_name: '',
+    collected_by_cnic: '',
   });
 
   const load = useCallback(async () => {
@@ -165,6 +168,8 @@ export function WithdrawForm({ lotId, variant = 'page', onCreated, onCancel, pla
       if (isThirdParty && form.third_party_release) body['third_party_release'] = true;
       body['vehicle_number'] = plate;
       if (form.notes) body['notes'] = form.notes;
+      if (form.collected_by_name.trim()) body['collected_by_name'] = form.collected_by_name.trim();
+      if (form.collected_by_cnic.trim()) body['collected_by_cnic'] = form.collected_by_cnic.trim();
       const res = await apiClient<{ id: string }>('/v1/outbound-events', { method: 'POST', body });
       onCreated(res.id);
     } catch (e) {
@@ -363,6 +368,37 @@ export function WithdrawForm({ lotId, variant = 'page', onCreated, onCancel, pla
                 onChange={(v) => setForm({ ...form, receiving_party_id: v, third_party_release: false })}
                 placeholder={rule('withdrawal.receiving_party_id') === 'REQUIRED' ? 'Select party' : '— Optional —'}
                 testId="combobox-receiving_party_id"
+              />
+            </div>
+          )}
+          {rule('withdrawal.collected_by_name') !== 'HIDDEN' && (
+            <div className="space-y-1.5">
+              <Label htmlFor="collected_by_name">
+                Collected by
+                {rule('withdrawal.collected_by_name') === 'REQUIRED' && <span className="text-destructive"> *</span>}
+              </Label>
+              <Input
+                id="collected_by_name"
+                value={form.collected_by_name}
+                maxLength={100}
+                onChange={(e) => setForm({ ...form, collected_by_name: e.target.value })}
+                placeholder={rule('withdrawal.collected_by_name') === 'REQUIRED' ? 'Name of the person taking the goods' : 'Optional: who takes the goods'}
+              />
+            </div>
+          )}
+          {rule('withdrawal.collected_by_cnic') !== 'HIDDEN' && (
+            <div className="space-y-1.5">
+              <Label htmlFor="collected_by_cnic">
+                Collector CNIC
+                {rule('withdrawal.collected_by_cnic') === 'REQUIRED' && <span className="text-destructive"> *</span>}
+              </Label>
+              <Input
+                id="collected_by_cnic"
+                value={form.collected_by_cnic}
+                maxLength={15}
+                inputMode="numeric"
+                onChange={(e) => setForm({ ...form, collected_by_cnic: e.target.value })}
+                placeholder="12345-1234567-1"
               />
             </div>
           )}

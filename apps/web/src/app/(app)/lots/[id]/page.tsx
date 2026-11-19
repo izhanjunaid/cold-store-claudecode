@@ -23,6 +23,7 @@ import { useWeightsShown } from '@/hooks/use-reference-data';
 import { openPdf } from '@/lib/open-pdf';
 import { useUnits } from '@/lib/units';
 import { BillRentButton } from '@/components/billing/bill-rent-button';
+import { CountCorrections } from '@/components/lot/count-corrections';
 
 interface Lot {
   id: string;
@@ -304,13 +305,13 @@ export default function LotDetailPage() {
                 ['overview', 'Overview'],
                 ['ownership', 'Ownership History'],
                 ['movements', 'Movements'],
-                ['inspections', 'Inspections'],
+                ['corrections', 'Count corrections'],
                 ['withdrawals', 'Withdrawals'],
                 ['billing', 'Billing'],
               ] as const)
                 // The gate guard counts blind: the API refuses them a lot's invoices (BLIND_ROLE_FORBIDDEN),
                 // so the tab would only ever say "No invoices yet".
-                .filter(([key]) => !(guardView && key === 'billing'))
+                .filter(([key]) => !(guardView && (key === 'billing' || key === 'corrections')))
                 .map(([key, label]) => (
                 <TabsTrigger
                   key={key}
@@ -388,11 +389,17 @@ export default function LotDetailPage() {
               <LotMovementsTimeline lotId={id} />
             </TabsContent>
 
-            <TabsContent value="inspections" className="mt-0">
-              <p className="py-6 text-center text-sm italic text-muted-foreground">
-                Quality inspections and spoilage records — available in Phase 6.
-              </p>
-            </TabsContent>
+            {!guardView && (
+              <TabsContent value="corrections" className="mt-0">
+                <CountCorrections
+                  lotId={id}
+                  commodityName={lot.commodity_name}
+                  canCorrect={can(user, 'lots.correct_count')}
+                  available={lot.status === 'ACTIVE' ? lot.current_balance_bags : 0}
+                  onChanged={fetchLot}
+                />
+              </TabsContent>
+            )}
 
             <TabsContent value="withdrawals" className="mt-0">
               {outboundEvents.length === 0 ? (

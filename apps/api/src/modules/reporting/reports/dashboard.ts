@@ -120,7 +120,7 @@ export async function getDashboard(
       billing_party_name: string;
       total_pkr: number;
       invoice_date: string;
-      source: 'DISPATCH' | 'TRANSFER';
+      source: 'DISPATCH' | 'TRANSFER' | 'PERIOD_RENT' | 'COUNT_CORRECTION';
     }>;
   } | null = null;
 
@@ -141,14 +141,16 @@ export async function getDashboard(
       getReceivablesAging(prisma, facilityId, { per_page: 1 }),
       // DRAFT invoices already represent money owed with no AR/JE-01 posted
       // yet. outboundEventId set = goods already dispatched, waiting on the
-      // accountant to finalize; null = a FULL ownership transfer's accrued
-      // invoice for the outgoing owner (see buildOwnershipTransferAccruedInvoice),
-      // which has no outbound event to key off of at all.
+      // accountant to finalize. With none: a period rent bill (docs/32 2.6),
+      // the rent of units taken off by a count correction (Stage 8), or the
+      // seller's bill at a change of owner (buildOwnershipTransferAccruedInvoice).
       prisma.invoice.findMany({
         where: { facilityId, status: 'DRAFT' },
         select: {
           id: true,
           outboundEventId: true,
+          rentPeriodBill: true,
+          countCorrections: { select: { id: true }, take: 1 },
           totalPkr: true,
           invoiceDate: true,
           lot: { select: { lotNumber: true } },
@@ -186,7 +188,13 @@ export async function getDashboard(
         billing_party_name: inv.billingParty.name,
         total_pkr: Number(inv.totalPkr),
         invoice_date: inv.invoiceDate.toISOString().slice(0, 10),
-        source: inv.outboundEventId ? 'DISPATCH' : 'TRANSFER',
+        source: inv.outboundEventId
+          ? 'DISPATCH'
+          : inv.rentPeriodBill
+            ? 'PERIOD_RENT'
+            : inv.countCorrections.length > 0
+              ? 'COUNT_CORRECTION'
+              : 'TRANSFER',
       })),
     };
   }

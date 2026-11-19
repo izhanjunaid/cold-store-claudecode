@@ -212,7 +212,8 @@ export default function LotCreatePage() {
   // navigating to the lot detail page. A ref (not state) because the button's
   // onClick and the form's onSubmit fire in the same synchronous event —
   // state set in onClick wouldn't be visible yet when onSubmit reads it.
-  const saveAndNewRef = useRef(false);
+  // 'new': the next truck. 'truck': the next lot from the same truck (docs/31 S-3).
+  const saveAndNewRef = useRef<false | 'new' | 'truck'>(false);
   // Bumped on each Save & New so <EntrySheet key={...}> remounts and its
   // auto-focus-on-mount effect re-fires, landing the munshi back on the
   // first field ready to type the next lot.
@@ -225,13 +226,24 @@ export default function LotCreatePage() {
     silentError: true,
     onSuccess: (lot) => {
       if (saveAndNewRef.current) {
-        // Sticky fields repeat truck after truck; everything else resets.
-        const sticky = {
-          inbound_date: form.getValues('inbound_date'),
-          chamber_id: form.getValues('chamber_id'),
-          commodity_id: form.getValues('commodity_id'),
-          rate_plan_id: form.getValues('rate_plan_id'),
-        };
+        // Save & New: what repeats truck after truck. Next lot, same truck: the truck, its day,
+        // its owner and the room, so a mixed truck is entered lot after lot without retyping.
+        const sticky =
+          saveAndNewRef.current === 'truck'
+            ? {
+                inbound_date: form.getValues('inbound_date'),
+                vehicle_number: form.getValues('vehicle_number'),
+                owner_party_id: form.getValues('owner_party_id'),
+                billing_override: form.getValues('billing_override'),
+                billing_party_id: form.getValues('billing_party_id'),
+                chamber_id: form.getValues('chamber_id'),
+              }
+            : {
+                inbound_date: form.getValues('inbound_date'),
+                chamber_id: form.getValues('chamber_id'),
+                commodity_id: form.getValues('commodity_id'),
+                rate_plan_id: form.getValues('rate_plan_id'),
+              };
         form.reset({ ...DEFAULTS, ...sticky });
         setAllocationRows([]);
         setFormGeneration((g) => g + 1);
@@ -553,10 +565,21 @@ export default function LotCreatePage() {
               variant="secondary"
               disabled={createLot.isPending}
               onClick={() => {
-                saveAndNewRef.current = true;
+                saveAndNewRef.current = 'new';
               }}
             >
               Save & New
+            </Button>
+            <Button
+              type="submit"
+              variant="secondary"
+              disabled={createLot.isPending}
+              onClick={() => {
+                saveAndNewRef.current = 'truck';
+              }}
+              title="Save this lot and start the next one from the same truck: the truck, date, owner and room stay"
+            >
+              Next lot, same truck
             </Button>
             <Button type="button" variant="outline" onClick={() => router.back()}>
               Cancel

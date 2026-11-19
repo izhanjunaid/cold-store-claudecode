@@ -1,6 +1,6 @@
 'use client';
 
-import { CONFIGURABLE_FIELDS, type FieldRule } from '@coldchain/shared';
+import { CONFIGURABLE_FIELDS, defaultFieldRule, type FieldRule } from '@coldchain/shared';
 
 const FORM_NAME = { arrival: 'Arrival form', withdrawal: 'Withdrawal form' } as const;
 
@@ -18,10 +18,11 @@ export function FieldRulesEditor({ value, onChange }: { value: Record<string, Fi
             <label key={f.key} className="flex items-center justify-between gap-3 text-sm">
               {f.label}
               <select
-                value={value[f.key] ?? 'OPTIONAL'}
+                value={value[f.key] ?? defaultFieldRule(f.key)}
                 onChange={(e) => {
                   const next = { ...value };
-                  if (e.target.value === 'OPTIONAL') delete next[f.key];
+                  // The field's own default is not stored, so a later change of default reaches it.
+                  if (e.target.value === defaultFieldRule(f.key)) delete next[f.key];
                   else next[f.key] = e.target.value as FieldRule;
                   onChange(next);
                 }}
