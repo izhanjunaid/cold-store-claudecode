@@ -6,7 +6,7 @@ import type {
   WriteOffPeshgiRequestType,
   PartyLoanListQueryType,
 } from '@coldchain/shared';
-import { assetAccountForPaymentMethod, round2 } from '@coldchain/shared';
+import { SYSTEM_ACCOUNTS, assetAccountForPaymentMethod, round2 } from '@coldchain/shared';
 import { Errors } from '../../common/errors';
 import { assertCashAccount } from '../accounting/cash-account';
 import { receivableParty } from '../party/receivable-party';
@@ -104,6 +104,66 @@ export class PeshgiService {
         data: { issueJournalEntryId: posted.id },
       });
 
+      return this.getByIdInternal(facilityId, loan.id, tx);
+    });
+  }
+
+  /**
+   * A peshgi still owed under the store's old records (docs/32 Stage 9). A full peshgi
+   * document, so repayment and write-off work on it as on any other. Its issue entry
+   * debits Peshgi Loans for the client and credits Opening Balance Equity: the cash went
+   * out under the old records, not from today's cash. The per-unit lending limit does not
+   * apply: the money is already lent.
+   */
+  async bringForward(
+    facilityId: string,
+    userId: string,
+    input: { partyId: string; amountPkr: number; issueDate: string; reference: string; notes?: string; lotIds?: string[] },
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const party = await tx.party.findFirst({ where: { facilityId, id: input.partyId, isActive: true } });
+      if (!party) throw Errors.PARTY_NOT_FOUND();
+      receivableParty(party);
+      const lotIds = [...new Set(input.lotIds ?? [])];
+      if (lotIds.length) {
+        const own = await tx.lot.count({
+          where: { facilityId, id: { in: lotIds }, status: 'ACTIVE', OR: [{ ownerPartyId: party.id }, { billingPartyId: party.id }] },
+        });
+        if (own !== lotIds.length) {
+          throw Errors.VALIDATION_ERROR("A peshgi can be secured only on this client's own lots that are still in storage", 'lot_ids');
+        }
+      }
+      const issueDate = new Date(input.issueDate);
+      const loan = await tx.partyLoan.create({
+        data: {
+          facilityId,
+          loanNumber: await generatePeshgiNumber(tx, facilityId, issueDate),
+          partyId: party.id,
+          issueDate,
+          principalPkr: input.amountPkr,
+          balanceOutstandingPkr: input.amountPkr,
+          status: 'ACTIVE',
+          bookType: 'PACCI',
+          sourceAssetAccountCode: SYSTEM_ACCOUNTS.OPENING_BALANCE_EQUITY,
+          notes: input.notes ?? `Brought forward from the old records (${input.reference})`,
+          legacyReference: input.reference,
+          createdBy: userId,
+          securedLots: { create: lotIds.map((lotId) => ({ lotId })) },
+        },
+      });
+      const draft = buildJE18PeshgiIssued({
+        loanId: loan.id,
+        loanNumber: loan.loanNumber,
+        partyId: party.id,
+        partyName: party.name,
+        entryDate: issueDate,
+        amountPkr: input.amountPkr,
+        fromAssetAccountCode: SYSTEM_ACCOUNTS.OPENING_BALANCE_EQUITY,
+        bookType: 'PACCI',
+      });
+      draft.description = `Peshgi ${loan.loanNumber} — brought forward for ${party.name} (${input.reference})`;
+      const posted = await this.journalEntry.postInTransaction(tx, facilityId, userId, draft, { postingStatus: 'POSTED' });
+      await tx.partyLoan.update({ where: { id: loan.id }, data: { issueJournalEntryId: posted.id } });
       return this.getByIdInternal(facilityId, loan.id, tx);
     });
   }

@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@coldchain/db';
 import {
   ImportPartyRow,
+  ImportPeshgiRow,
   ImportStockRow,
   type ImportPartyRowType,
   type ImportRowResult,
@@ -11,6 +12,9 @@ import { PartyRepository } from '../party/party.repository';
 import { PartyService } from '../party/party.service';
 import { LotRepository } from '../lot/lot.repository';
 import { LotService } from '../lot/lot.service';
+import { JournalEntryService } from '../accounting/journal-entry.service';
+import { PeriodLockService } from '../accounting/period-lock.service';
+import { PeshgiService } from '../peshgi/peshgi.service';
 
 /**
  * Bringing a store's old records in (docs/32 Stage 9): its clients, and the stock already in
@@ -33,10 +37,12 @@ function zodMessage(issues: { path: (string | number)[]; message: string }[]) {
 export class ImportService {
   private parties: PartyService;
   private lots: LotService;
+  private peshgi: PeshgiService;
 
   constructor(private prisma: PrismaClient) {
     this.parties = new PartyService(new PartyRepository(prisma));
     this.lots = new LotService(prisma, new LotRepository(prisma));
+    this.peshgi = new PeshgiService(prisma, new JournalEntryService(prisma, new PeriodLockService(prisma)));
   }
 
   /** Clients. Arhtis are taken first, so a farmer can name an arhti further down the file. */
@@ -207,14 +213,91 @@ export class ImportService {
     return results;
   }
 
+  /** Peshgi still owed under the old records: each a full peshgi document (PeshgiService.bringForward). */
+  async importPeshgi(facilityId: string, user: User, raw: Record<string, unknown>[], dryRun: boolean): Promise<ImportRowResult[]> {
+    const [parties, loans, lots] = await Promise.all([
+      this.prisma.party.findMany({ where: { facilityId, isActive: true }, select: { id: true, name: true, phonePrimary: true } }),
+      this.prisma.partyLoan.findMany({ where: { facilityId, legacyReference: { not: null } }, select: { id: true, legacyReference: true } }),
+      this.prisma.lot.findMany({
+        where: { facilityId, legacyReceiptNumber: { not: null }, status: 'ACTIVE' },
+        select: { id: true, legacyReceiptNumber: true, ownerPartyId: true },
+      }),
+    ]);
+    const done = new Map(loans.map((l) => [l.legacyReference!.toLowerCase(), l.id]));
+    const seen = new Set<string>();
+    const results: ImportRowResult[] = [];
+    for (const [index, r] of raw.entries()) {
+      const at = { row: index + 1 };
+      const p = ImportPeshgiRow.safeParse(r);
+      if (!p.success) {
+        results.push({ ...at, status: 'error', message: zodMessage(p.error.issues) });
+        continue;
+      }
+      const row = p.data;
+      const key = row.reference.toLowerCase();
+      if (seen.has(key)) {
+        results.push({ ...at, status: 'error', message: `Reference ${row.reference} appears twice in the file` });
+        continue;
+      }
+      seen.add(key);
+      if (done.has(key)) {
+        results.push({ ...at, status: 'kept', id: done.get(key), message: `Reference ${row.reference} is already in the store` });
+        continue;
+      }
+      const clients = digits(row.client).length >= 7
+        ? parties.filter((x) => digits(x.phonePrimary) === digits(row.client))
+        : parties.filter((x) => same(x.name, row.client));
+      if (clients.length !== 1) {
+        results.push({
+          ...at,
+          status: 'error',
+          message: clients.length === 0 ? `No client ${row.client}` : `More than one client called ${row.client}; use his phone`,
+        });
+        continue;
+      }
+      const receipts = (row.lots ?? '').split(';').map((x) => x.trim()).filter(Boolean);
+      const lotIds: string[] = [];
+      const missing = receipts.filter((no) => {
+        const hit = lots.find((l) => same(l.legacyReceiptNumber!, no) && l.ownerPartyId === clients[0]!.id);
+        if (hit) lotIds.push(hit.id);
+        return !hit;
+      });
+      if (missing.length) {
+        results.push({ ...at, status: 'error', message: `No stock of this client with receipt ${missing.join(', ')}` });
+        continue;
+      }
+      if (dryRun) {
+        results.push({ ...at, status: 'would create' });
+        continue;
+      }
+      try {
+        const loan = (await this.peshgi.bringForward(facilityId, user.userId, {
+          partyId: clients[0]!.id,
+          amountPkr: row.amount_pkr,
+          issueDate: row.issue_date,
+          reference: row.reference,
+          notes: row.note,
+          lotIds,
+        })) as { id: string };
+        results.push({ ...at, status: 'created', id: loan.id });
+        done.set(key, loan.id);
+      } catch (e) {
+        results.push({ ...at, status: 'error', message: message(e) });
+      }
+    }
+    return results;
+  }
+
   async run(facilityId: string, user: User, kind: string, rows: Record<string, unknown>[], dryRun: boolean) {
     const results =
       kind === 'parties'
         ? await this.importParties(facilityId, user, rows, dryRun)
         : kind === 'stock'
           ? await this.importStock(facilityId, user, rows, dryRun)
-          : (() => {
-              throw new AppError('IMPORT_KIND_UNKNOWN', 'Import clients (parties) or stock', 404);
+          : kind === 'peshgi'
+            ? await this.importPeshgi(facilityId, user, rows, dryRun)
+            : (() => {
+              throw new AppError('IMPORT_KIND_UNKNOWN', 'Import clients (parties), stock or peshgi', 404);
             })();
     const count = (s: ImportRowResult['status']) => results.filter((r) => r.status === s).length;
     return {

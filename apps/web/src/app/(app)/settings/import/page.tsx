@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
-type Kind = 'parties' | 'stock';
+type Kind = 'parties' | 'stock' | 'peshgi';
 interface RowResult {
   row: number;
   status: 'created' | 'would create' | 'kept' | 'error';
@@ -36,6 +36,13 @@ const KINDS: { kind: Kind; title: string; intro: string; columns: string }[] = [
     intro:
       'One row per lot, from your own receipts. Owner is the client’s phone, or his name if no one else has it. Goods, room and rent plan must already be set up. Rent already paid per unit for the stay is not billed again. A receipt number already imported is left as it is.',
     columns: 'receipt_no,owner,goods,quantity,arrival_date,room,rate_plan,marka,rent_paid_per_unit',
+  },
+  {
+    kind: 'peshgi',
+    title: 'Peshgi still owed',
+    intro:
+      'One row per peshgi (advance) not yet repaid: what is still owed, not what was first lent. Lots are the old receipt numbers of imported stock it was lent against, separated by ";". Each becomes a peshgi that can be repaid or written off; it is not taken from today’s cash.',
+    columns: 'reference,client,amount_pkr,issue_date,lots,note',
   },
 ];
 
@@ -143,7 +150,7 @@ export default function ImportPage() {
     <div className="max-w-3xl space-y-5">
       <PageHeader
         title="Bring in your old records"
-        description="Clients first, then the stock in your rooms. Check each file before importing it; the same file imported twice adds nothing."
+        description="Clients first, then the stock in your rooms, then peshgi still owed. Check each file before importing it; the same file imported twice adds nothing."
       />
       {KINDS.map((k) => (
         <ImportCard key={k.kind} {...k} />

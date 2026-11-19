@@ -23,10 +23,16 @@ async function removeStore() {
     const lots = (await prisma.lot.findMany({ where: { facilityId: STORE }, select: { id: true } })).map((l) => l.id);
     const invoices = (await prisma.invoice.findMany({ where: { facilityId: STORE }, select: { id: true } })).map((i) => i.id);
     const entries = (await prisma.journalEntry.findMany({ where: { facilityId: STORE }, select: { id: true } })).map((e) => e.id);
+    const loans = (await prisma.partyLoan.findMany({ where: { facilityId: STORE }, select: { id: true } })).map((l) => l.id);
+    await prisma.partyLoan.updateMany({ where: { id: { in: loans } }, data: { issueJournalEntryId: null, writeOffJournalEntryId: null } });
+    await prisma.partyLoanRepayment.updateMany({ where: { loanId: { in: loans } }, data: { journalEntryId: null } });
     await prisma.invoice.updateMany({ where: { id: { in: invoices } }, data: { journalEntryId: null } });
     await prisma.journalEntry.updateMany({ where: { id: { in: entries } }, data: { reversedById: null } });
     await prisma.journalEntryLine.deleteMany({ where: { journalEntryId: { in: entries } } });
     await prisma.journalEntry.deleteMany({ where: { id: { in: entries } } });
+    await prisma.partyLoanRepayment.deleteMany({ where: { loanId: { in: loans } } });
+    await prisma.partyLoanLot.deleteMany({ where: { loanId: { in: loans } } });
+    await prisma.partyLoan.deleteMany({ where: { id: { in: loans } } });
     await prisma.invoiceLineItem.deleteMany({ where: { invoiceId: { in: invoices } } });
     await prisma.invoice.deleteMany({ where: { id: { in: invoices } } });
     await prisma.outboundEvent.deleteMany({ where: { lotId: { in: lots } } });
@@ -151,6 +157,56 @@ describe('importing stock already in the rooms', () => {
     expect(Number(out.subTotalPkr)).toBe(10 * 40);
     // The stay cost 120 a unit; this system billed 80 of it, the old records the other 40.
     expect(10 * 40 + Number(out.subTotalPkr)).toBe(10 * (120 - 40));
+  });
+
+  it('peshgi still owed: a dry run writes nothing; a real run makes a full peshgi document tied to the ledger', async () => {
+    const ROWS = [
+      { reference: 'PG-1', client: '0300-1110001', amount_pkr: '5000', issue_date: ago(60), lots: 'OLD-102' },
+      { reference: 'PG-2', client: 'Nobody', amount_pkr: '100', issue_date: ago(60) },
+      { reference: 'PG-3', client: 'Haji Bashir', amount_pkr: '100', issue_date: ago(60), lots: 'OLD-999' },
+    ];
+    const dry = await call('POST', '/v1/setup/import/peshgi', { dry_run: true, rows: ROWS });
+    expect(dry.body.data.rows.map((x: { status: string }) => x.status)).toEqual(['would create', 'error', 'error']);
+    expect(dry.body.data.rows[2].message).toBe('No stock of this client with receipt OLD-999');
+    expect(await prisma.partyLoan.count({ where: { facilityId: STORE } })).toBe(0);
+
+    const r = await call('POST', '/v1/setup/import/peshgi', { dry_run: false, rows: ROWS.slice(0, 1) });
+    expect(r.body.data.counts).toMatchObject({ created: 1, errors: 0 });
+    const loan = await prisma.partyLoan.findFirstOrThrow({ where: { facilityId: STORE, legacyReference: 'PG-1' }, include: { securedLots: true } });
+    expect(loan).toMatchObject({ status: 'ACTIVE', sourceAssetAccountCode: '3010' });
+    expect(Number(loan.balanceOutstandingPkr)).toBe(5000);
+    expect(loan.securedLots).toHaveLength(1);
+    // Its issue entry: Dr peshgi loans for the client, Cr opening balance equity; never cash.
+    const lines = await prisma.journalEntryLine.findMany({ where: { journalEntryId: loan.issueJournalEntryId! } });
+    expect(lines.map((l) => [l.accountCode, Number(l.debitAmount), Number(l.creditAmount)]).sort()).toEqual([
+      ['1140', 5000, 0],
+      ['3010', 0, 5000],
+    ]);
+
+    expect((await call('POST', '/v1/setup/import/peshgi', { dry_run: false, rows: ROWS.slice(0, 1) })).body.data.rows[0].status).toBe('kept');
+  });
+
+  it('an imported peshgi is repaid and written off like any other, and the ledger stays tied to the loans', async () => {
+    const loan = await prisma.partyLoan.findFirstOrThrow({ where: { facilityId: STORE, legacyReference: 'PG-1' } });
+    const paid = await call('POST', `/v1/loans/${loan.id}/repayments`, {
+      repayment_date: today, amount_pkr: 1500, payment_method: 'CASH', asset_account_code: '1010',
+    });
+    expect(paid.status).toBeLessThan(300);
+    const peshgiOnLedger = async () => {
+      const agg = await prisma.journalEntryLine.aggregate({
+        where: { facilityId: STORE, accountCode: '1140', partyId: loan.partyId, journalEntry: { postingStatus: 'POSTED' } },
+        _sum: { debitAmount: true, creditAmount: true },
+      });
+      return Number(agg._sum.debitAmount ?? 0) - Number(agg._sum.creditAmount ?? 0);
+    };
+    const after = await prisma.partyLoan.findUniqueOrThrow({ where: { id: loan.id } });
+    expect(Number(after.balanceOutstandingPkr)).toBe(3500);
+    expect(await peshgiOnLedger()).toBe(3500);
+
+    const wo = await call('POST', `/v1/loans/${loan.id}/write-off`, { reason: 'client left the trade' });
+    expect(wo.status).toBeLessThan(300);
+    expect((await prisma.partyLoan.findUniqueOrThrow({ where: { id: loan.id } })).status).toBe('WRITTEN_OFF');
+    expect(await peshgiOnLedger()).toBe(0);
   });
 
   it('only someone who manages settings may import', async () => {

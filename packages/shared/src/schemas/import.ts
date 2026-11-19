@@ -42,6 +42,20 @@ export const ImportStockRow = z.object({
 });
 export type ImportStockRowType = z.infer<typeof ImportStockRow>;
 
+export const ImportPeshgiRow = z.object({
+  /** The store's own reference for this peshgi: an import keys on it. */
+  reference: text(40),
+  /** The client's phone, or his name when it is unique. */
+  client: text(200),
+  /** What is still owed, not what was first lent. */
+  amount_pkr: z.coerce.number().positive(),
+  issue_date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD'),
+  /** Old receipt numbers of the imported stock it is lent against, separated by ";". */
+  lots: optionalText(400),
+  note: optionalText(300),
+});
+export type ImportPeshgiRowType = z.infer<typeof ImportPeshgiRow>;
+
 export const ImportRequest = z.object({
   dry_run: z.boolean().default(true),
   rows: z.array(z.record(z.unknown())).min(1).max(5000),

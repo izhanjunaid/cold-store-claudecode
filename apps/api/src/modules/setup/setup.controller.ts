@@ -24,7 +24,7 @@ export async function setupRoutes(app: FastifyInstance) {
     method: 'POST',
     url: '/v1/setup/import/:kind',
     preHandler: [app.authenticate, app.requirePermission('settings.manage')],
-    schema: { params: z.object({ kind: z.enum(['parties', 'stock']) }), body: ImportRequest },
+    schema: { params: z.object({ kind: z.enum(['parties', 'stock', 'peshgi']) }), body: ImportRequest },
     handler: async (request, reply) => {
       const { kind } = request.params as { kind: string };
       const body = request.body as z.infer<typeof ImportRequest>;

@@ -1557,6 +1557,8 @@ model PartyLoan {
   writeOffReason         String?         @map("write_off_reason") @db.Text
   writeOffAt             DateTime?       @map("write_off_at") @db.Timestamptz()
   notes                  String?         @db.Text
+  /// The store's own reference for a peshgi brought over from its old records (0058).
+  legacyReference        String?         @map("legacy_reference") @db.VarChar(40)
   createdAt              DateTime        @default(now()) @map("created_at") @db.Timestamptz()
   createdBy              String          @map("created_by") @db.Uuid
 
