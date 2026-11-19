@@ -39,3 +39,4 @@ export * from './tariff';
 export * from './tax';
 export * from './field-rules';
 export * from './schemas/count-correction';
+export * from './templates';

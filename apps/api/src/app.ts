@@ -41,6 +41,7 @@ import { gatePassRoutes } from './modules/gate-pass/gate-pass.controller';
 import { reportingRoutes } from './modules/reporting/reporting.controller';
 import { userRoutes } from './modules/user/user.controller';
 import { facilityRoutes } from './modules/facility/facility.controller';
+import { setupRoutes } from './modules/setup/setup.controller';
 import { permissionsRoutes } from './modules/permissions/permissions.controller';
 import { auditRoutes } from './modules/audit/audit.controller';
 import { notificationRoutes } from './modules/notifications/notifications.controller';
@@ -118,6 +119,7 @@ export async function buildApp() {
   await app.register(cashHandoverRoutes);
   await app.register(chamberRoutes);
   await app.register(commodityRoutes);
+  await app.register(setupRoutes);
   await app.register(partnerRoutes);
   await app.register(ratePlanRoutes);
   await app.register(serviceChargeRoutes);
