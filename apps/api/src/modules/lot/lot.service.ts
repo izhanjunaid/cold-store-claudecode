@@ -135,6 +135,10 @@ export interface CreateLotInput {
   notes?: string;
   bookType?: 'PACCI' | 'KATCHI';
   placements?: PlacementInput[];
+  /** Stock brought over from the store's old records (docs/32 Stage 9): its old receipt number, */
+  legacyReceiptNumber?: string;
+  /** and the rent already billed or paid per unit for this stay, which is not billed again. */
+  rentBilledCarriedPkr?: number;
 }
 
 export class LotService {
@@ -374,6 +378,8 @@ export class LotService {
               marka: input.marka,
               notes: input.notes,
               bookType: input.bookType ?? 'PACCI',
+              legacyReceiptNumber: input.legacyReceiptNumber ?? null,
+              rentBilledCarriedPkr: input.rentBilledCarriedPkr ?? 0,
               createdBy: input.createdBy,
             },
             include: LOT_INCLUDE_SHAPE,

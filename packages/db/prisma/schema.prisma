@@ -842,6 +842,8 @@ model Lot {
   rentStartDate       DateTime? @map("rent_start_date") @db.Date
   /// Rent per unit already billed on these units under another lot number (0051).
   rentBilledCarriedPkr Decimal  @default(0) @map("rent_billed_carried_pkr") @db.Decimal(12, 2)
+  /// The store's own receipt number for stock brought over from its old records (0057).
+  legacyReceiptNumber String?   @map("legacy_receipt_number") @db.VarChar(40)
   vehicleNumber       String?   @map("vehicle_number") @db.VarChar(30)
   marka               String?   @map("marka") @db.VarChar(100)
   status              LotStatus @default(ACTIVE)
