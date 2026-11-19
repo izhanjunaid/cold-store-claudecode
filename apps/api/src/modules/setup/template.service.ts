@@ -116,10 +116,13 @@ export class TemplateService {
       goods: r.goods === 'ALL' ? 'ALL' : r.goods.map((n) => goodsId.get(n)!),
     }));
     if (t.cashTrackingFromApplyDay) settings['cash_tracking_from'] = today;
+    // From the start: the store has never traded (checked above), so the template's
+    // settings also price any arrival or withdrawal entered for an earlier day.
     await new FacilityService(this.prisma).updateFacility(
       facilityId,
       { settings: settings as never, note: `Store template: ${t.name}` },
       userId,
+      { fromTheStart: true },
     );
     report.settings_saved = Object.keys(settings);
 
