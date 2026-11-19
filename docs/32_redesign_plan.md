@@ -333,6 +333,29 @@ The three stores, taken from the research:
 2. **Lahore fruit and mixed store** (the owner's kind). Apples in crates on half-month-then-months rent; potatoes in bags per month. Arhtis pay for their farmers; regular traders on khata, others pay at the gate. No weights. No tax. Separate desk, manager and gate.
 3. **Tax-registered store in Sindh**. Cartons and bags of mixed goods, some processed. Rent per month with weights recorded. Company clients on khata with tax invoices: fresh produce exempt, other goods taxed at the provincial rate. English papers with the store's tax number. Continues its own invoice series.
 
+**Stage 9 as built (2026-11-24, branch `redesign/stage-9-templates-import`, on top of Stage 8; local only).**
+
+- **Three store templates** (`packages/shared/src/templates.ts`), from the research:
+  1. *Potato season store*: potatoes in bags, one rent per bag for the season then a monthly rent for goods kept longer, peshgi against stock needs a manager at the desk, marka required, Urdu on the munshi's screens, one munshi may finish a paid truck alone (his cash counted), no tax.
+  2. *Lahore fruit and mixed store*: apples in crates on half a month then months, potatoes in bags by the month, arhtis pay for their farmers, peshgi flagged at the desk, the desk books only trucks the gate has logged in, no weights, no tax.
+  3. *Tax-registered store in Sindh*: onions in bags and frozen vegetables in cartons, weights required, rent by the month, SRB sales tax on the processed goods only, its own bill series, English papers, rooms called chambers.
+  - Prices are examples and each says so: the Rs 260 season rent is the figure from a Sahiwal dispute, the labour charges are a 2015 study's assumption, the rest are guesses. The Sindh tax rule says to confirm with a tax adviser.
+  - A test checks every template against the schemas the screens enforce and against the chart of accounts, so a later change cannot break a template unseen.
+- **"Start from a template"** on the Settings screen, offered only until the store has stored goods or posted an entry. Applying goes through the normal services: the settings through the dated save (with the note "Store template: ..." in the history), goods, rooms, rent plans and charges through their own checks. Anything that already exists by name is kept and reported; applying twice adds nothing. Tested on three fresh stores of their own.
+- **Settings → Import**: bring in the old records from spreadsheet files (CSV), in order:
+  - *clients* (keyed by phone; a farmer can name his arhti, and arhtis are taken first);
+  - *stock already in the rooms* (keyed by the store's own receipt number, migration 0057), with its real arrival date and the rent already paid per unit for the stay, which is not billed again;
+  - *peshgi still owed* (keyed by the store's own reference, migration 0058): each becomes a full peshgi loan that can be repaid or written off. Its entry debits Peshgi Loans and credits Opening Balance Equity, not cash.
+  - Every file is checked first (a dry run writes nothing) and rows with a problem are listed by number; the good rows go ahead. Every row goes through the same service as the screens, so capacity, client rates, required fields and numbering all apply.
+
+Not done, with the reason:
+- **Money clients owe from before** goes in once on the existing Opening balances screen (it also takes cash and bank). There is no file import for it, and the aging report puts all of it at the cutover date: one opening entry cannot keep each old bill's own date.
+- **A new store still starts by running the installer** (store, users, chart of accounts); the owner then picks a template on first login. The installer itself was not changed.
+- **Goods are shared by the whole database.** On a client box that is one store, so a template sets its goods' units. Where goods of the same name are already in use (only possible in the shared test database), the template keeps them as they are and says so.
+- Template room sizes are placeholders, and how much room a crate takes against a bag is left at 1: no source gives it.
+
+Tests: `templates.test.ts` (17), `template.integration.test.ts` (7, three fresh stores), `import.integration.test.ts` (8: dry runs, keys, arhti order, rent already paid through a period bill and a withdrawal, peshgi as a full document with repayment and write-off tied to the ledger, permissions), screen tests for the templates card, the Import page and the CSV reader. Checked: API integration 1,140 passed (4 skipped), API unit 332, web 563, `pnpm build` green.
+
 ### Stage 10 — Proof
 - **Season tests**: for each template, an automated test sets the store up from the template alone and runs a full season through the API: arrivals, a change of owner, a shortage, withdrawals, bills, receipts, peshgi and its recovery, a settings change mid-season, statements, reports, and the data for every paper. Each ends by checking that debits equal credits, that client balances equal the ledger, and that stock on the books equals arrivals less withdrawals and corrections.
 - **Migration proof**: the generated season database, as v0.9.0 leaves it, is updated through every stage. Stock per lot, balance per client and the trial balance are compared before and after and must be identical, apart from the corrections listed under Stage 0.
@@ -372,7 +395,7 @@ The three stores, taken from the research:
 | 6 Papers, numbers, words, language | Built 2026-11-22, local only (push blocked), **not merged** | `redesign/stage-6-papers` (on top of Stage 5) | see "Stage 6 as built"; Urdu covers two forms and is unchecked |
 | 7 Fields, approvals, roles | Built 2026-11-22, local only (push blocked), **not merged** | `redesign/stage-7-fields` (on top of Stage 6) | see "Stage 7 as built" |
 | 8 Missing trade features | Built 2026-11-23, local only (push blocked), **not merged** | `redesign/stage-8-trade-features` (on top of Stage 7) | see "Stage 8 as built"; compensation, selling for a client and advance at arrival wait on the questionnaire |
-| 9 Templates and import | Not started | | |
+| 9 Templates and import | Built 2026-11-24, local only (push blocked), **not merged** | `redesign/stage-9-templates-import` (on top of Stage 8) | see "Stage 9 as built" |
 | 10 Proof | Not started | | |
 
 **To continue in a later session:** read this file's sections 2 and 3, then the first stage whose state is not "Done". Local tools: `scripts/perf-seed.sql` fills a throwaway database (`coldchain_perf`) with a season; `scripts/perf-time.mjs` times the screens.
