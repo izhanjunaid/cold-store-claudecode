@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeStorageCharge, billingPeriodStart } from './storage-charge';
+import { computeStorageCharge, billingPeriodStart, chargesSeasonFee } from './storage-charge';
 
 const base = {
   rateAmountPkr: 10,
@@ -117,5 +117,40 @@ describe('computeStorageCharge', () => {
     expect(() =>
       computeStorageCharge({ ...base, rateType: 'SEASONAL_PER_BAG', quantityBags: 0, ...days(10) }),
     ).toThrow('quantityBags must be positive');
+  });
+});
+
+describe('a season fee is owed once (docs/31 T-2), for custom rules too', () => {
+  const SEASON_TARIFF = {
+    day_rate: null,
+    month_counting: 'DAYS_30',
+    opening: { type: 'SEASON', fee: 260 },
+    remainder: { grace_days: 0, mode: 'FULL_MONTH', half_month_days: 15 },
+  };
+  const seasonEnd = new Date('2026-10-31T00:00:00Z');
+  const base = {
+    rateType: 'TARIFF_PER_BAG' as const,
+    rateAmountPkr: 40,
+    quantityBags: 10,
+    minBillingDays: 1,
+    tariff: SEASON_TARIFF,
+    seasonEndDate: seasonEnd,
+  };
+
+  it('knows which plans charge a season fee', () => {
+    expect(chargesSeasonFee({ rateType: 'SEASONAL_PER_BAG' })).toBe(true);
+    expect(chargesSeasonFee({ rateType: 'TARIFF_PER_BAG', tariff: SEASON_TARIFF })).toBe(true);
+    expect(chargesSeasonFee({ rateType: 'TARIFF_PER_BAG', tariff: { opening: { type: 'BLOCK', days: 15, months_charged: 0.5 } } })).toBe(false);
+    expect(chargesSeasonFee({ rateType: 'MONTHLY_PER_BAG' })).toBe(false);
+  });
+
+  it('with the fee billed already, a stay inside the season costs nothing, and one past it only the months after', () => {
+    const inside = { ...base, periodStart: new Date('2026-06-01T00:00:00Z'), periodEnd: new Date('2026-09-01T00:00:00Z') };
+    expect(computeStorageCharge(inside).amountPkr).toBe(10 * 260);
+    expect(computeStorageCharge({ ...inside, seasonFeeBilled: true }).amountPkr).toBe(0);
+
+    const past = { ...base, periodStart: new Date('2026-06-01T00:00:00Z'), periodEnd: new Date('2026-11-30T00:00:00Z') };
+    expect(computeStorageCharge(past).amountPkr).toBe(10 * (260 + 40));
+    expect(computeStorageCharge({ ...past, seasonFeeBilled: true }).amountPkr).toBe(10 * 40);
   });
 });

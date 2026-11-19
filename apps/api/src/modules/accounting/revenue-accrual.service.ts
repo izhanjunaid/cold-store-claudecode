@@ -1,7 +1,7 @@
 import type { PrismaClient, Prisma } from '@coldchain/db';
 import { addDays, computeTariffCharge, fromIsoDate, round2, Tariff, toIsoDate } from '@coldchain/shared';
 import { advisoryXactLock } from '../../common/advisory-lock';
-import { computeStorageCharge, billingPeriodStart } from '../invoice/storage-charge';
+import { computeStorageCharge, billingPeriodStart, withoutBilledSeasonFee } from '../invoice/storage-charge';
 import { resolveFacilitySettings } from '../facility/facility.service';
 import { buildJE25RevenueAccrual, type AccrualLotShare } from './templates/je-25-revenue-accrual';
 import type { JournalEntryService } from './journal-entry.service';
@@ -153,11 +153,15 @@ export class RevenueAccrualService {
         // A stepped tariff is accrued as the difference of two whole-stay charges, never
         // as a charge restarted at the accrual start: restarting would apply the opening
         // (the ½ month, the season fee) a second time to a lot already in storage.
+        // A season fee already billed to the owner who sold the lot is not earned again here.
+        const own = lot.seasonFeeBilled
+          ? withoutBilledSeasonFee(Tariff.parse(plan.tariff), plan.minBillingDays, billingStart, plan.seasonEndDate)
+          : { tariff: Tariff.parse(plan.tariff), minBillingDays: plan.minBillingDays };
         const rule = {
           monthRatePkr: Number(plan.rateAmountPkr),
-          minBillingDays: plan.minBillingDays,
+          minBillingDays: own.minBillingDays,
           seasonEndDate: plan.seasonEndDate,
-          tariff: Tariff.parse(plan.tariff),
+          tariff: own.tariff,
         };
         const toEnd = computeTariffCharge(rule, bags, billingStart, periodEnd);
         const toStart = windowStart > billingStart ? computeTariffCharge(rule, bags, billingStart, windowStart) : null;

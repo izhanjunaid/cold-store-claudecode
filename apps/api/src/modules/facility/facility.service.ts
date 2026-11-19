@@ -81,6 +81,9 @@ function formatVersion(v: VersionRow) {
   };
 }
 
+/** The note on the row that keeps a setting's value from before its first saved change. */
+const BASELINE_NOTE = 'Value before the first saved change';
+
 const VERSION_SELECT = {
   id: true,
   key: true,
@@ -150,7 +153,8 @@ export class FacilityService {
       orderBy: [{ effectiveFrom: 'desc' }, { createdAt: 'desc' }],
       select: VERSION_SELECT,
     });
-    return rows.map((v) => ({ ...formatVersion(v), is_baseline: toIsoDate(v.effectiveFrom) === BASELINE_DATE }));
+    // The "before" row is told by its note: a store's template is also dated from the start.
+    return rows.map((v) => ({ ...formatVersion(v), is_baseline: v.note === BASELINE_NOTE }));
   }
 
   async updateFacility(
@@ -282,7 +286,7 @@ export class FacilityService {
             key,
             value: (before ?? null) as Prisma.InputJsonValue,
             effectiveFrom: fromIsoDate(BASELINE_DATE),
-            note: 'Value before the first saved change',
+            note: BASELINE_NOTE,
             appliedAt: now,
           });
         }
