@@ -403,7 +403,8 @@ Tests: `templates.test.ts` (17), `template.integration.test.ts` (7, three fresh 
     - builds a store on v0.6.2's own 35 migrations;
     - copies the generated season into it: 30,000 lots, 48,000 bills, 177,600 ledger lines and 2,005 clients. Foreign keys and the financial guards stay on throughout;
     - adds the rows only an update meets (`scripts/migration-proof-rows.sql`): changes of owner in each shape v0.9.0 left behind, and two tax-registered stores;
-    - runs this release's own `db:deploy`, then compares fingerprints taken before and after (`scripts/migration-snapshot.sql`).
+    - runs this release's own `db:deploy`, then compares fingerprints taken before and after (`scripts/migration-snapshot.sql`);
+    - finally pages the updated store's general ledger with the new code (`scripts/gl-paging-check.mts`).
   - **Results:**
     - all 58 migrations applied, none failed, and the update recorded itself as succeeded;
     - all 15 fingerprints are identical before and after. They cover stock per lot (with its owner, billing party, plan, room and goods), what each client owes per book, the trial balance per account and book, and the bills, lines, payments, allocations, entries, withdrawals, owner history, clients, loans and rent plans;
@@ -414,6 +415,7 @@ Tests: `templates.test.ts` (17), `template.integration.test.ts` (7, three fresh 
     - 0038's balance check validated;
     - the same proof started from v0.9.0 (2026-11-19) gave the same results.
   - **Why 0047 can be trusted on any box:** at v0.6.2 and v0.9.0, the only bill made against a lot without a withdrawal is the seller's bill at a full change of owner, which always writes the buyer's TRANSFER_IN row. Surcharges are excluded by 0047's own condition.
+  - **What 0047 does not cover:** it marks plain seasonal plans only. A lot on a custom rule with a season fee that changed owner under v0.7 to v0.9 is not marked, so its buyer would be billed the season fee again. Only a database that ran v0.7 to v0.9 could hold such a lot. Client boxes run v0.6.2, which has no custom rules, so no client is affected.
   - **0036–0046**, which only a v0.6.2 box runs, change data in two places, both safe:
     - the plate columns widen from 20 to 30 characters;
     - 0038 links cleared gate passes to their withdrawals, and validates the balance check with a warning, not a failure, if old data breaks it.
@@ -436,7 +438,8 @@ Tests: `templates.test.ts` (17), `template.integration.test.ts` (7, three fresh 
   - the pager shows only when there is more than one page, so a small store's screen is unchanged;
   - totals and the closing balance are always the whole period's; each page's running balance carries on from the lines before it;
   - the CSV export still has every line. Print shows the page on screen, and says so;
-  - the API takes optional `page` and `per_page`. Without them every line comes back, as before.
+  - the API takes optional `page` and `per_page`. Without them every line comes back, as before;
+  - **lines are put in a unique order** (the entry, the line number and the line's own id break ties), so no line can fall on two pages or on none. Entries posted together share a creation time. Without the tie-breakers, 2,386 of June's 13,674 lines on the generated season landed on two pages or none, and 16 page starts carried a wrong balance. `scripts/gl-paging-check.mts` checks this on season-sized data, where the fault shows; a small test cannot show it, because three tied rows come back in the same order every time.
 - **Speed**: `scripts/perf-time.mjs` on the updated copy, against the audit's figures. The figures are median ms. "After all stages" is the lowest and highest median over three full runs on the same data, to show how much this machine varies.
 
   | Screen or report | Before (v0.9.0, audit) | After all stages |

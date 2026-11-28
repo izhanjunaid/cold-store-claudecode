@@ -95,6 +95,7 @@
 > - all 15 fingerprints unchanged;
 > - every data step (0038, 0047, 0050, 0054) checked;
 > - the new code on the updated copy billed seven old lots to the hand-worked rupee, and the books stayed balanced.
+> - the new code pages the general ledger of the updated store (`scripts/gl-paging-check.mts`): 13,674 lines on 28 pages, none doubled or missing. This check was proved to bite: before the unique line order, 2,386 lines were wrong.
 >
 > **New coverage:**
 > - three season suites (`modules/setup/season-potato|fruit|sindh.integration.test.ts`: 11, 12 and 11 tests). Each is a fresh store, set up from its template alone and run through a season by its own staff, with every bill and balance checked against a figure worked out by hand;

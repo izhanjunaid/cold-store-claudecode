@@ -50,10 +50,16 @@ export class GlService {
       accountCode: account.accountCode,
       ...(query.party_id ? { partyId: query.party_id } : {}),
     };
+    // A unique order, so a page and "the lines before it" agree on where each line falls. Entries
+    // posted in one transaction (a truck's checkout, a bulk load) share a created_at, and line
+    // numbers repeat across entries: without the entry and the line's own id as tie-breakers, a
+    // line could land on two pages or none (2,386 of 13,674 lines did, on the generated season).
     const orderBy = [
       { journalEntry: { entryDate: 'asc' as const } },
       { journalEntry: { createdAt: 'asc' as const } },
+      { journalEntryId: 'asc' as const },
       { lineNumber: 'asc' as const },
+      { id: 'asc' as const },
     ];
 
     // One page (docs/32 Stage 10): the totals are the range's, from the ledger's own sums, and the

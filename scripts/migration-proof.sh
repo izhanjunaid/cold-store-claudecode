@@ -91,4 +91,9 @@ check "all $(ls -d "$ROOT"/packages/db/prisma/migrations/*/ | wc -l) migrations 
   "select count(*) = $(ls -d "$ROOT"/packages/db/prisma/migrations/*/ | wc -l)
      and count(*) filter (where finished_at is null or rolled_back_at is not null) = 0 from _prisma_migrations"
 check "the update is recorded as succeeded" "select succeeded from deploy_runs order by id desc limit 1"
+
+echo "== The new code on the updated store: the general ledger, a page at a time"
+if (cd "$ROOT/apps/api" && DATABASE_URL="$DB?schema=public" pnpm exec tsx "$(win "$ROOT/scripts/gl-paging-check.mts")" | sed 's/^/   /'); then :; else
+  fails=$((fails + 1))
+fi
 [ "$fails" = 0 ] && echo "== Proof holds" || { echo "== $fails check(s) failed"; exit 1; }
