@@ -483,7 +483,7 @@ Not done, with the reason:
 - **Period bills while monthly revenue accrual is on** stay refused (moved here from Stage 3). To join them, the period bill must take over rent the accrual has already booked. That changes the accounting entries, so it wants the owner's accountant's view against docs/25's invariants first. No client has accrual switched on, and the refusal keeps the books right meanwhile.
 - **Statements are a little slower than the audit's figures.** Profit and loss is about 0.25 s, the balance sheet 0.4–0.6 s and the trial balance about 0.23 s, against 0.15, 0.25 and 0.18 s. The queries and their plans are the same as v0.9.0's; the only change on this path is one small settings read. The first timing on the copy matched the audit (0.15 and 0.27 s). This machine varies that much from run to run, so this is not treated as a fault.
 - **The browser end-to-end tests (Playwright) were not run in any stage of the redesign.** They need the API, the web server and a browser at once, and this machine was short of memory (0.3 GB free at the end). Run them before a release. Where a screen's wording changed (the store's words, Urdu labels), a spec may need its locator updated.
-- **The papers are built from real data but not rendered to PDF:** the browser engine does not run on this machine.
+- **The season tests build every paper from its data, but do not turn it into a PDF.** Starting the print engine in every test run is slow and heavy on this machine. A real print was checked in Stage 6.
 - **The Urdu wording** has not been checked by a native reader.
 - **The proof uses generated data, not a client's database.** The first real update should still run on a restored backup before the live box (section 4).
 
