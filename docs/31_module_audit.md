@@ -211,6 +211,13 @@ The accounting core is the strongest part of the product. One posting path, one 
 ## Measurements
 
 > **After Stage 0 (2026-11-16):** lot search 37 ms; dashboard about 2 s and receivables aging about 3 s (both failed before). The other rows are unchanged. The table below is the "before" record.
+>
+> **After all stages (2026-11-28):**
+> - lot search 36–40 ms;
+> - dashboard and receivables aging about 2 s;
+> - the general-ledger screen now loads one page of 500 lines: about 0.6 s and 123 kB, against 2.8 s and 3.3 MB for the whole month in the same run.
+>
+> The full table, with three runs' range, is in `docs/32` "Stage 10 as built".
 
 Taken 2026-11-16 on the 8 GB Windows development machine, API and PostgreSQL 16 on the same machine, v0.9.0 code.
 
