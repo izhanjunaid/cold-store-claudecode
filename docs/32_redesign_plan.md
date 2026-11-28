@@ -487,7 +487,7 @@ Not done, with the reason:
 - **The Urdu wording** has not been checked by a native reader.
 - **The proof uses generated data, not a client's database.** The first real update should still run on a restored backup before the live box (section 4).
 
-Tests: three season suites (11, 12 and 11 tests), a screen test for the general ledger (2), a rent test for the season fee on a custom rule, a change-of-owner integration test, and the template "from the start" test. Checked on 2026-11-28: API integration 1,175 passed (4 skipped, 94 files), API unit 334, web 565, `pnpm build` green, migration proof holds.
+Tests: three season suites (11, 12 and 11 tests), a screen test for the general ledger (2), a rent test for the season fee on a custom rule, a change-of-owner integration test, and the template "from the start" test. Checked on 2026-11-28: API integration 1,175 passed (4 skipped, 94 files), API unit 334, web 565, `pnpm build` green, and the migration proof holds. The proof's last step, the general-ledger check, was added after the full run and passed on its own against the updated store. A full rerun of the script as committed was stopped by Claude Code for low memory, so run it once before a release.
 
 ## 4. Moving existing clients safely
 
