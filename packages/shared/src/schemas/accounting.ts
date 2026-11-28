@@ -343,6 +343,12 @@ export const GeneralLedgerQuery = z.object({
   date_to: dateOnly.optional(),
   party_id: z.string().uuid().optional(),
   book_type: BookType.optional(),
+  /**
+   * One page of lines (docs/32 Stage 10). Without `per_page` every line in the range comes back,
+   * as the spreadsheet export needs. Totals and the closing balance are always the whole range's.
+   */
+  page: z.coerce.number().int().min(1).optional(),
+  per_page: z.coerce.number().int().min(1).max(1000).optional(),
 });
 export type GeneralLedgerQueryType = z.infer<typeof GeneralLedgerQuery>;
 

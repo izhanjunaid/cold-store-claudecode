@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { PrismaClient } from '@coldchain/db';
 import type { FastifyInstance } from 'fastify';
+import { SYSTEM_ACCOUNTS } from '@coldchain/shared';
 import { getTestApp, closeTestApp } from '../../test/helpers';
 import { ago, closeOfSeasonChecks, createSeasonStore, removeSeasonStore, today, type SeasonStore } from '../../test/season-store';
 
@@ -200,6 +201,30 @@ describe('Season 1: potato season store, set up from its template alone', () => 
     expect(lots.every((l) => l.currentBalanceBags === 0 && l.status === 'CLOSED')).toBe(true);
 
     await closeOfSeasonChecks(prisma, s, [ids['Akbar']!, ids['Bashir']!, ids['Tariq']!]);
+  });
+
+  it('the accountant reads the farmers’ account a page at a time: the pages add up to the whole', async () => {
+    const url = `/v1/accounting/general-ledger?account_code=${SYSTEM_ACCOUNTS.AR_FARMERS}`;
+    const whole = (await s.owner('GET', url)).body.data;
+    expect(whole.entries.length).toBeGreaterThan(4); // Akbar's and Bashir's bills and receipts
+    expect(whole).toMatchObject({ total_lines: whole.entries.length, page: null, per_page: null });
+    const joined: unknown[] = [];
+    for (let page = 1; joined.length < whole.entries.length; page++) {
+      const p = (await s.owner('GET', `${url}&per_page=4&page=${page}`)).body.data;
+      expect(p).toMatchObject({
+        page,
+        per_page: 4,
+        total_lines: whole.entries.length,
+        opening_balance_pkr: whole.opening_balance_pkr,
+        total_debit_pkr: whole.total_debit_pkr,
+        total_credit_pkr: whole.total_credit_pkr,
+        closing_balance_pkr: whole.closing_balance_pkr,
+      });
+      expect(p.entries.length).toBeGreaterThan(0);
+      joined.push(...p.entries);
+    }
+    // Same lines, same order, and each running balance carried across the page break.
+    expect(joined).toEqual(whole.entries);
   });
 
   it('every paper of the season is made from its data', async () => {

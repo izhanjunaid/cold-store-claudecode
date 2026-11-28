@@ -18,6 +18,8 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody } from '@/compo
 import { describePeriod } from '@/lib/fiscal-period';
 import { fmtAcct } from '@/lib/accounting-format';
 import { buildCsv, downloadCsv } from '@/components/data-table/export-csv';
+import { DataTablePagination } from '@/components/data-table/data-table-pagination';
+import { toast } from 'sonner';
 
 interface Account {
   account_code: string;
@@ -42,7 +44,20 @@ interface GLResponse {
   total_debit_pkr: number;
   total_credit_pkr: number;
   closing_balance_pkr: number;
+  /** Lines in the whole range; `entries` holds one page of them. */
+  total_lines: number;
   entries: GLEntry[];
+}
+
+/** One page is plenty for most stores; a season-sized account has thousands of lines a month. */
+const PER_PAGE_OPTIONS = [100, 500, 1000];
+
+function ledgerQuery(f: { accountCode: string; dateFrom: string; dateTo: string; bookType: string }) {
+  const params = new URLSearchParams({ account_code: f.accountCode });
+  if (f.dateFrom) params.set('date_from', f.dateFrom);
+  if (f.dateTo) params.set('date_to', f.dateTo);
+  if (f.bookType) params.set('book_type', f.bookType);
+  return params;
 }
 
 const SELECT_CLASS =
@@ -68,6 +83,9 @@ export default function GeneralLedgerPage() {
   const [data, setData] = useState<GLResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [peekEntryId, setPeekEntryId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(500);
+  const [exporting, setExporting] = useState(false);
 
   // Initialise from URL (drill-down from a statement line) — once, on mount.
   useEffect(() => {
@@ -93,16 +111,36 @@ export default function GeneralLedgerPage() {
   useEffect(() => {
     if (!accountCode) return;
     setLoading(true);
-    const params = new URLSearchParams({ account_code: accountCode });
-    if (dateFrom) params.set('date_from', dateFrom);
-    if (dateTo) params.set('date_to', dateTo);
-    if (bookType) params.set('book_type', bookType);
+    const params = ledgerQuery({ accountCode, dateFrom, dateTo, bookType });
+    params.set('page', String(page));
+    params.set('per_page', String(perPage));
     apiClient<GLResponse>(`/v1/accounting/general-ledger?${params}`).then(setData).finally(() => setLoading(false));
-  }, [accountCode, dateFrom, dateTo, bookType]);
+  }, [accountCode, dateFrom, dateTo, bookType, page, perPage]);
 
-  function exportCsv() {
+  /** A new account, period or book starts again at the first page. */
+  function filter(set: (v: string) => void) {
+    return (v: string) => {
+      set(v);
+      setPage(1);
+    };
+  }
+
+  async function exportCsv() {
     if (!data) return;
-    const csv = buildCsv(data.entries, [
+    setExporting(true);
+    try {
+      // Every line in the range, not only the page on screen.
+      const all = await apiClient<GLResponse>(`/v1/accounting/general-ledger?${ledgerQuery({ accountCode, dateFrom, dateTo, bookType })}`);
+      downloadCsv(`general-ledger-${accountCode}`, ledgerCsv(all.entries));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not export the ledger');
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  function ledgerCsv(entries: GLEntry[]) {
+    return buildCsv(entries, [
       { header: 'Date', value: (e) => e.date },
       { header: 'Entry', value: (e) => e.entry_number },
       { header: 'Description', value: (e) => e.description },
@@ -112,7 +150,6 @@ export default function GeneralLedgerPage() {
       { header: 'Credit', value: (e) => e.credit_pkr },
       { header: 'Balance', value: (e) => e.balance_pkr },
     ]);
-    downloadCsv(`general-ledger-${accountCode}`, csv);
   }
 
   const periodLabel = describePeriod({ date_from: dateFrom || undefined, date_to: dateTo || localIsoDate() }, 'period');
@@ -125,7 +162,7 @@ export default function GeneralLedgerPage() {
         <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
           <div className="space-y-1">
             <Label className="text-2xs text-muted-foreground">Account</Label>
-            <select value={accountCode} onChange={(e) => setAccountCode(e.target.value)} className={`${SELECT_CLASS} font-mono`}>
+            <select value={accountCode} onChange={(e) => filter(setAccountCode)(e.target.value)} className={`${SELECT_CLASS} font-mono`}>
               <option value="">Select account…</option>
               {accounts.map((a) => (
                 <option key={a.account_code} value={a.account_code}>
@@ -136,21 +173,21 @@ export default function GeneralLedgerPage() {
           </div>
           <div className="space-y-1">
             <Label className="text-2xs text-muted-foreground">From</Label>
-            <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="tabular-nums" />
+            <Input type="date" value={dateFrom} onChange={(e) => filter(setDateFrom)(e.target.value)} className="tabular-nums" />
           </div>
           <div className="space-y-1">
             <Label className="text-2xs text-muted-foreground">To</Label>
-            <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="tabular-nums" />
+            <Input type="date" value={dateTo} onChange={(e) => filter(setDateTo)(e.target.value)} className="tabular-nums" />
           </div>
           <div className="space-y-1">
             <Label className="text-2xs text-muted-foreground">Book</Label>
-            <select value={bookType} onChange={(e) => setBookType(e.target.value)} className={SELECT_CLASS}>
+            <select value={bookType} onChange={(e) => filter(setBookType)(e.target.value)} className={SELECT_CLASS}>
               <option value="">PACCI (Official)</option>
               {canSeeKatchi && <option value="KATCHI">KATCHI (Internal)</option>}
             </select>
           </div>
           <div className="flex items-end gap-2">
-            <Button variant="outline" size="sm" onClick={exportCsv} disabled={!data}>
+            <Button variant="outline" size="sm" onClick={exportCsv} disabled={!data || exporting}>
               <Download className="h-4 w-4" aria-hidden />
               CSV
             </Button>
@@ -214,6 +251,22 @@ export default function GeneralLedgerPage() {
                 )}
               </TableBody>
             </Table>
+            {data.total_lines > perPage && (
+              <div className="print-hide">
+                <DataTablePagination
+                  page={page}
+                  perPage={perPage}
+                  total={data.total_lines}
+                  onPageChange={setPage}
+                  onPerPageChange={(n) => {
+                    setPerPage(n);
+                    setPage(1);
+                  }}
+                  perPageOptions={PER_PAGE_OPTIONS}
+                />
+                <p className="px-1 text-2xs text-muted-foreground">Print shows this page; the CSV has every line.</p>
+              </div>
+            )}
           </StatementFrame>
         </div>
       )}

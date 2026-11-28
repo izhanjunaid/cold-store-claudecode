@@ -47,6 +47,9 @@ const ENDPOINTS = [
   ['Balance sheet', '/v1/accounting/balance-sheet?as_of_date=2026-11-15'],
   ['Cash flow', '/v1/accounting/cash-flow?date_from=2026-07-01&date_to=2026-11-15'],
   ['General ledger, farmers receivable, one month', '/v1/accounting/general-ledger?account_code=1110&date_from=2026-06-01&date_to=2026-06-30'],
+  // The screen asks for a page (docs/32 Stage 10); the row above is now what the CSV export asks for.
+  ['General ledger screen, first page of 500', '/v1/accounting/general-ledger?account_code=1110&date_from=2026-06-01&date_to=2026-06-30&page=1&per_page=500'],
+  ['General ledger screen, page 15 of 500', '/v1/accounting/general-ledger?account_code=1110&date_from=2026-06-01&date_to=2026-06-30&page=15&per_page=500'],
 ];
 
 console.log('| Screen or report | Median ms | Slowest ms | Size kB |');
