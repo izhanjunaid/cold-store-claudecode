@@ -213,7 +213,7 @@ Migration: every existing client becomes "pays before goods leave"; a live stand
 
 Clients will notice: a warning on the desk when goods secured by unpaid peshgi are withdrawn.
 
-**Stage 4 as built (2026-11-20, branch `redesign/stage-4-client-terms`, on top of Stage 3).**
+**Stage 4 as built (2026-11-20, branch `redesign/stage-4-client-terms`, on top of Stage 3; PR #57).**
 
 - **Peshgi against stock** (migration 0053). A peshgi can name the lots it is given against. One that names no lot is held against all the client's goods; every existing peshgi is read this way.
 - **The store's rule when such goods are booked to leave** (Settings): let them leave and say nothing; warn the desk (the default); or a manager must book it. The withdrawal form shows the warning. It never shows the amount, because the munshi may not see what a client owes.
@@ -235,7 +235,7 @@ Migration: a store with tax on gets one rule at its present rate from the beginn
 
 Clients will notice: nothing, unless they open the new tax settings.
 
-**Stage 5 as built (2026-11-21, branch `redesign/stage-5-tax`, on top of Stage 4; not pushed, see below).**
+**Stage 5 as built (2026-11-21, branch `redesign/stage-5-tax`, on top of Stage 4; PR #58).**
 
 - **Tax on bills is a list of rules** (Settings). Each rule has the name printed on the bill, the authority it is paid to (PRA, SRB, KPRA, BRA), a rate, and the goods it applies to: all goods, or only those ticked. A province that exempts the storage of fresh produce ticks the other goods. No rule means no tax, which is the normal case.
 - **Rules are dated** because they are a business setting (Stage 1): to start 8% on 1 July, change the rate and set "Takes effect from". A bill reads the rules in force on its own date, for its own goods.
@@ -250,7 +250,7 @@ Not done, with the reason:
 
 Tests: `tax-rules.test.ts` (no tax, the old single rate, all goods, listed goods, two rules), `tax-rules.integration.test.ts` (a real bill under a rule, the name kept after a rename, exempt goods, a rate that starts on a future day, a malformed rule refused), three tests on the Settings screen. Checked: API integration 1,100 passed (4 skipped), API unit 313, web 540, `pnpm build` green.
 
-**Pushing is blocked (2026-11-21).** GitHub refuses pushes and new pull requests for this account with "You must verify your email address" (github.com/settings/emails). Only the owner can do that. Stages 4 and 5 are committed on this machine on `redesign/stage-4-client-terms` and `redesign/stage-5-tax`.
+**Pushing is blocked (2026-11-21).** GitHub refuses pushes and new pull requests for this account with "You must verify your email address" (github.com/settings/emails). Only the owner can do that. Stages 4 and 5 are committed on this machine on `redesign/stage-4-client-terms` and `redesign/stage-5-tax`. Unblocked on 2026-12-01: the owner verified the email, and Stages 4 to 10 were pushed as PRs #57 to #63.
 
 ### Stage 6 — Papers, numbers, words, language (2.9)
 Store header; per-paper choices; number patterns; the word list in English and Urdu with store overrides; the PDF engine kept running.
@@ -261,7 +261,7 @@ Migration: number patterns are set to today's formats and continue from the last
 
 Clients will notice: their address and phone on papers once entered. Faster printing. A language choice.
 
-**Stage 6 as built (2026-11-22, branch `redesign/stage-6-papers`, on top of Stage 5; local only).**
+**Stage 6 as built (2026-11-22, branch `redesign/stage-6-papers`, on top of Stage 5; PR #59).**
 
 - **The store's own details on every paper.** Address, phone and tax number, as typed on the Settings screen, print in one line under the store's name on ten papers. A store that typed none prints as before.
 - **Printing is faster.** The print engine is started once and kept running, and no longer waits for a network that the papers never use. Measured on the dev box with a real print: a storage receipt went from about 4 seconds to about 1.3 seconds, and the PDF is the same size byte for byte. (The audit said the print engine could not run on this machine. That was wrong; it runs.)
@@ -282,7 +282,7 @@ Field rules; the single dispatch page; rank rules become permissions.
 
 Clients will notice: nothing by default.
 
-**Stage 7 as built (2026-11-22, branch `redesign/stage-7-fields`, on top of Stage 6; local only).**
+**Stage 7 as built (2026-11-22, branch `redesign/stage-7-fields`, on top of Stage 6; PR #60).**
 
 - **Fields a store hides or requires** (Settings, "Form fields"). A fixed list of the optional fields on the arrival form (variety, marka, vehicle number, quality grade, weight, notes) and the withdrawal form (vehicle number, receiving party, notes). Each is optional unless the store says otherwise. "Must be filled" is enforced by the server too, and the refusal names the field. Weight, and the plate at withdrawal (the gate matches a truck by it), can be required but not hidden.
 - **Dating an entry outside the window is a permission** (`entries.backdate`) in the existing matrix, with the same default as the fixed rule it replaces: managers and the owner. The owner can now give it to a munshi, or take it from a manager.
@@ -304,7 +304,7 @@ Tests: `field-rules.integration.test.ts` (no rule, a required arrival field refu
 
 Clients will notice: new actions on the lot page and a faster arrival screen for mixed trucks.
 
-**Stage 8 as built (2026-11-23, branch `redesign/stage-8-trade-features`, on top of Stage 7; local only).**
+**Stage 8 as built (2026-11-23, branch `redesign/stage-8-trade-features`, on top of Stage 7; PR #61).**
 
 - **Count corrections for shortage, rot, a wrong count at arrival, and unclaimed goods** (migrations 0055, 0056; docs/31 Q-1, X-2). On the lot page, the "Inspections" placeholder tab is now "Count corrections". A manager takes units off a lot with the reason, who bears the loss, the day it was found, and a note.
   - **The rent those units owed up to that day is billed** as a draft bill to the client, by the same rule as every rent bill (the whole stay, less what period bills already charged). Otherwise that rent would be billed to nobody, as the partial change of owner was (T-1). The manager may instead not bill it, with a reason.
@@ -333,7 +333,7 @@ The three stores, taken from the research:
 2. **Lahore fruit and mixed store** (the owner's kind). Apples in crates on half-month-then-months rent; potatoes in bags per month. Arhtis pay for their farmers; regular traders on khata, others pay at the gate. No weights. No tax. Separate desk, manager and gate.
 3. **Tax-registered store in Sindh**. Cartons and bags of mixed goods, some processed. Rent per month with weights recorded. Company clients on khata with tax invoices: fresh produce exempt, other goods taxed at the provincial rate. English papers with the store's tax number. Continues its own invoice series.
 
-**Stage 9 as built (2026-11-24, branch `redesign/stage-9-templates-import`, on top of Stage 8; local only).**
+**Stage 9 as built (2026-11-24, branch `redesign/stage-9-templates-import`, on top of Stage 8; PR #62).**
 
 - **Three store templates** (`packages/shared/src/templates.ts`), from the research:
   1. *Potato season store*: potatoes in bags, one rent per bag for the season then a monthly rent for goods kept longer, peshgi against stock needs a manager at the desk, marka required, Urdu on the munshi's screens, one munshi may finish a paid truck alone (his cash counted), no tax.
@@ -361,7 +361,7 @@ Tests: `templates.test.ts` (17), `template.integration.test.ts` (7, three fresh 
 - **Migration proof**: the generated season database, as v0.9.0 leaves it, is updated through every stage. Stock per lot, balance per client and the trial balance are compared before and after and must be identical, apart from the corrections listed under Stage 0.
 - **Speed**: `scripts/perf-time.mjs` is run again and set beside the figures in the audit.
 
-**Stage 10 as built (2026-11-28, branch `redesign/stage-10-proof`, on top of Stage 9; local only).**
+**Stage 10 as built (2026-11-28, branch `redesign/stage-10-proof`, on top of Stage 9; PR #63).**
 
 - **Three season tests**, one per template: `apps/api/src/modules/setup/season-potato`, `season-fruit` and `season-sindh` (`.integration.test.ts`). They share a fresh-store helper, `src/test/season-store.ts`.
   - Each makes a store with its own owner, manager, munshi and gate guard, sets it up from its template alone, and brings its clients in through the import.
@@ -519,13 +519,13 @@ Tests: three season suites (11, 12 and 11 tests), a screen test for the general 
 | 1 Dated settings | Built 2026-11-17, PR #54 open, CI green, **not merged** | `redesign/stage-1-dated-settings` (on top of Stage 0) | see "Stage 1 as built" |
 | 2 Goods and units | Built 2026-11-18, PR #55 open, **not merged** | `redesign/stage-2-goods-units` (on top of Stage 1) | see "Stage 2 as built" |
 | 3 Rent | Built 2026-11-19, PR #56 open, **not merged** | `redesign/stage-3-rent` (on top of Stage 2) | see "Stage 3 as built" |
-| 4 Client terms, arhti, peshgi | Built 2026-11-20, local only (push blocked), **not merged** | `redesign/stage-4-client-terms` (on top of Stage 3) | see "Stage 4 as built"; advance at arrival moved to Stage 8 |
-| 5 Tax | Built 2026-11-21, local only (push blocked), **not merged** | `redesign/stage-5-tax` (on top of Stage 4) | see "Stage 5 as built" |
-| 6 Papers, numbers, words, language | Built 2026-11-22, local only (push blocked), **not merged** | `redesign/stage-6-papers` (on top of Stage 5) | see "Stage 6 as built"; Urdu covers two forms and is unchecked |
-| 7 Fields, approvals, roles | Built 2026-11-22, local only (push blocked), **not merged** | `redesign/stage-7-fields` (on top of Stage 6) | see "Stage 7 as built" |
-| 8 Missing trade features | Built 2026-11-23, local only (push blocked), **not merged** | `redesign/stage-8-trade-features` (on top of Stage 7) | see "Stage 8 as built"; compensation, selling for a client and advance at arrival wait on the questionnaire |
-| 9 Templates and import | Built 2026-11-24, local only (push blocked), **not merged** | `redesign/stage-9-templates-import` (on top of Stage 8) | see "Stage 9 as built" |
-| 10 Proof | Built 2026-11-28, local only (push blocked), **not merged** | `redesign/stage-10-proof` (on top of Stage 9) | see "Stage 10 as built": three seasons, migration proof from v0.6.2, timings, general-ledger paging; period bills with accrual stay refused |
+| 4 Client terms, arhti, peshgi | Built 2026-11-20, PR #57 open, **not merged** | `redesign/stage-4-client-terms` (on top of Stage 3) | see "Stage 4 as built"; advance at arrival moved to Stage 8 |
+| 5 Tax | Built 2026-11-21, PR #58 open, **not merged** | `redesign/stage-5-tax` (on top of Stage 4) | see "Stage 5 as built" |
+| 6 Papers, numbers, words, language | Built 2026-11-22, PR #59 open, **not merged** | `redesign/stage-6-papers` (on top of Stage 5) | see "Stage 6 as built"; Urdu covers two forms and is unchecked |
+| 7 Fields, approvals, roles | Built 2026-11-22, PR #60 open, **not merged** | `redesign/stage-7-fields` (on top of Stage 6) | see "Stage 7 as built" |
+| 8 Missing trade features | Built 2026-11-23, PR #61 open, **not merged** | `redesign/stage-8-trade-features` (on top of Stage 7) | see "Stage 8 as built"; compensation, selling for a client and advance at arrival wait on the questionnaire |
+| 9 Templates and import | Built 2026-11-24, PR #62 open, **not merged** | `redesign/stage-9-templates-import` (on top of Stage 8) | see "Stage 9 as built" |
+| 10 Proof | Built 2026-11-28, PR #63 open, **not merged** | `redesign/stage-10-proof` (on top of Stage 9) | see "Stage 10 as built": three seasons, migration proof from v0.6.2, timings, general-ledger paging; period bills with accrual stay refused |
 
 **To continue in a later session:** every stage is built (2026-11-28). What is left is the owner's:
 1. Verify the GitHub email, so stages 4 to 10 can be pushed.

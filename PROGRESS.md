@@ -1,7 +1,7 @@
 # ColdChain — Build Progress
 
 ## Current Status
-- **Redesign program (correct for the trade, configurable by settings): every stage is built (2026-11-28). Stage 0 is merged (PR #53); Stages 1 to 3 are open PRs #54 to #56; Stages 4 to 10 are local only, because pushing is blocked. Merging and releasing need the owner's word.**
+- **Redesign program (correct for the trade, configurable by settings): every stage is built (2026-11-28). Stage 0 is merged (PR #53); Stages 1 to 3 are open PRs #54 to #56; Stages 4 to 10 are open PRs #57 to #63 (pushed 2026-12-01), each stacked on the one before. Merging and releasing need the owner's word.**
   - `docs/29_domain_brief.md` (how the trade works, where stores differ, glossary), `docs/30_questionnaire.md` (Urdu and English, for owners and munshis), `docs/31_module_audit.md` (findings and measured timings), `docs/32_redesign_plan.md` (the plan and **the progress file to continue from**).
   - Stage 0 fixes the two Critical rent errors on change of owner (T-1, T-2), the dashboard and aging failure above 32,767 bills (F-0), peshgi left out of what a client owes (A-1, P-2) and the lot search speed. Migrations 0047 (`lots.season_fee_billed`) and 0048 (text-search indexes). All three are still open on `main` until the branch is merged. Detail: `docs/32` "Stage 0 as built". PR #53 is open with CI green; merging is the owner's word.
   - Stage 1 (dated settings) is built on `redesign/stage-1-dated-settings`, on top of Stage 0: migration 0049 (`facility_setting_versions`), `settingsOn(db, facilityId, day)` as the one dated read, "Takes effect from" and history on the Settings screen. Detail: `docs/32` "Stage 1 as built". PR #54, CI green, not merged.
@@ -22,7 +22,7 @@
     - two bugs found and fixed: a template on a store that never traded now counts from the start, and a custom rule's season fee is owed once at a change of owner.
 
     Period bills stay refused while revenue accrual is switched on. Detail: `docs/32` "Stage 10 as built".
-  - **Pushing is blocked since 2026-11-21:** GitHub answers "You must verify your email address" (github.com/settings/emails), which only the owner can do. Stages 4 to 10 exist only on the dev box until then; PRs #54 to #56 (Stages 1 to 3) are open and unmerged.
+  - **Pushing was blocked from 2026-11-21 to 2026-12-01** (GitHub: "You must verify your email address"). The owner verified it, and Stages 4 to 10 were pushed as PRs #57 to #63. CI runs only on pull requests into `main`, so a stage's CI runs once its PR points at `main`.
   - On the 8 GB dev box the integration suite must be run in folder groups in the foreground against a scratch database (`coldchain_phaseb`); one long background run is killed for memory.
   - Owner decisions (2026-11-15): the store's own trading stock stays out of the software; migration is tested on generated data only; merging to `main` needs the owner's word.
   - Local tools: `scripts/perf-seed.sql` (season data into a throwaway `coldchain_perf` database), `scripts/perf-time.mjs` (timings).
