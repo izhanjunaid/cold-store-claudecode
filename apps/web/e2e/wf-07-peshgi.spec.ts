@@ -62,7 +62,7 @@ test.describe('WF-07 — Peshgi Issue & Recovery', () => {
 
     // UI smoke: loan detail.
     await page.goto(`/loans/${loan.id}`);
-    await expect(page.getByText(loan.loan_number)).toBeVisible();
+    await expect(page.getByRole('heading', { name: loan.loan_number })).toBeVisible();
 
     // Record full repayment as MANAGER.
     const repayRes = await request.post(`${API_URL}/v1/loans/${loan.id}/repayments`, {

@@ -10,6 +10,7 @@
  * waiting real days; everything else goes through the public API/UI.
  */
 import { test, expect, API_URL, FACILITY_ID, resetFacility } from './fixtures';
+import { pickLotFixtures } from './helpers/lot-fixtures';
 
 async function login(role: 'OWNER' | 'MANAGER' | 'ACCOUNTANT' | 'OPERATOR') {
   const creds: Record<string, { email: string; password: string }> = {
@@ -67,18 +68,16 @@ test.describe('WF-08 — Late Payment Surcharge', () => {
       ).json()
     ).data;
 
-    const commodities = (await (await request.get(`${API_URL}/v1/commodities`, { headers: opHeaders })).json()).data;
-    const chambers = await (await request.get(`${API_URL}/v1/chambers`, { headers: opHeaders })).json();
-    const ratePlans = (await (await request.get(`${API_URL}/v1/rate-plans`, { headers: opHeaders })).json()).data;
+    const refs = await pickLotFixtures(request, opHeaders);
 
     const lot = (
       await (
         await request.post(`${API_URL}/v1/lots`, {
           data: {
             owner_party_id: party.id,
-            commodity_id: commodities[0].id,
-            rate_plan_id: ratePlans[0].id,
-            chamber_id: chambers[0].id,
+            commodity_id: refs.commodityId,
+            rate_plan_id: refs.ratePlanId,
+            chamber_id: refs.chamberId,
             quantity_bags: 20,
             accepted_weight_kg: 400,
             inbound_date: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),

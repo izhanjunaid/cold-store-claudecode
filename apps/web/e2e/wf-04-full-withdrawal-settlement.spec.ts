@@ -123,7 +123,7 @@ test.describe('WF-04 — Full Withdrawal & Settlement', () => {
         payment_method: 'CASH',
         payment_date: new Date().toISOString().slice(0, 10),
         book_type: 'PACCI',
-        allocations: [{ target: 'INVOICE', invoice_id: invoice.id, amount_pkr: Number(invoice.total_pkr) }],
+        allocations: [{ target: 'INVOICE', invoice_id: invoice.id, allocated_amount_pkr: Number(invoice.total_pkr) }],
       },
       headers: acctHeaders,
     });
