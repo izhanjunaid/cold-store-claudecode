@@ -240,7 +240,7 @@ test('cancel a booked withdrawal from its desk row; then dispatch a partial one 
   await page.reload();
   const row = page.locator('tr', { hasText: truck });
   await row.getByRole('button', { name: /Dispatch & Collect/ }).click();
-  await page.getByLabel(`Bags picked from ${rackB.rack_name}`).fill('40');
+  await page.getByLabel(`Quantity picked from ${rackB.rack_name}`).fill('40');
   await page.getByRole('button', { name: /Dispatch & Collect Rs\s?[\d,]+/ }).click();
   await expect(page.getByText(/Dispatched and collected/i).first()).toBeVisible({ timeout: 30_000 });
 
