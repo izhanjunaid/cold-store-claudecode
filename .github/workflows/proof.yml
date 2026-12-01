@@ -1,0 +1,136 @@
+name: Proof
+
+# The two release checks too heavy for a dev laptop (docs/32 Stage 10): the browser
+# walkthroughs (Playwright) and the migration proof from v0.6.2 on a season-sized store.
+# Run it before tagging a release: Actions → Proof → Run workflow (on main).
+on:
+  workflow_dispatch:
+  push:
+    branches: ['redesign/stage-10-proof']
+
+env:
+  JWT_SECRET: ci-test-secret
+  JWT_REFRESH_SECRET: ci-test-refresh-secret
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: coldchain_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/coldchain_e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @coldchain/db run db:generate
+      - run: pnpm --filter @coldchain/shared --filter @coldchain/db run build
+      - name: Migrations + seed (facility 0001 and the users the specs log in as)
+        run: |
+          pnpm --filter @coldchain/db run db:deploy
+          pnpm --filter @coldchain/db run db:seed
+      - run: pnpm exec playwright install --with-deps chromium
+      # The API prints papers through puppeteer, whose Chrome download pnpm does not run by itself.
+      - run: pnpm --filter @coldchain/api exec puppeteer browsers install chrome
+
+      - name: Start the API and the web app
+        run: |
+          (cd apps/api && NODE_ENV=development ALLOW_TEST_RESET=1 PORT=3001 RATE_LIMIT_MAX=100000 \
+            nohup pnpm dev > "$RUNNER_TEMP/api.log" 2>&1 &)
+          (cd apps/web && NEXT_PUBLIC_API_URL=http://localhost:3001 nohup pnpm dev > "$RUNNER_TEMP/web.log" 2>&1 &)
+          for i in $(seq 1 90); do
+            curl -sf http://localhost:3001/health >/dev/null && curl -s -o /dev/null http://localhost:3000/login && break
+            sleep 2
+          done
+          curl -sf http://localhost:3001/health
+
+      # next dev compiles a page on its first visit, which can outlast a 10 s expect.
+      - name: Warm up every page the specs open
+        run: |
+          id=00000000-0000-0000-0000-000000000000
+          for p in /login /dispatch /gate /lots /lots/new /lots/$id /lots/$id/withdraw /chambers /chambers/$id \
+                   /invoices/$id /loans/$id /outbound-events/$id /parties/new /parties/$id /payments/new \
+                   /reports /reports/receivables-aging; do
+            curl -s -o /dev/null -w "%{http_code} %{time_total}s $p\n" --max-time 180 "http://localhost:3000$p" || true
+          done
+
+      - name: Browser walkthroughs
+        env:
+          CI: 'true'
+          E2E_SKIP_WEBSERVER: '1'
+          NEXT_PUBLIC_API_URL: http://localhost:3001
+        run: pnpm exec playwright test
+
+      - name: Server logs
+        if: failure()
+        run: |
+          echo "::group::api"; tail -200 "$RUNNER_TEMP/api.log"; echo "::endgroup::"
+          echo "::group::web"; tail -200 "$RUNNER_TEMP/web.log"; echo "::endgroup::"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-results
+          path: test-results/
+          retention-days: 7
+
+  migration-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      BASE: postgresql://postgres:postgres@localhost:5432
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the proof starts from the v0.6.2 tag's migrations
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @coldchain/db run db:generate
+      - run: pnpm --filter @coldchain/shared --filter @coldchain/db run build
+      - name: A season-sized store to copy from (scripts/perf-seed.sql)
+        env:
+          DATABASE_URL: ${{ env.BASE }}/coldchain_perf
+        run: |
+          createdb coldchain_perf
+          pnpm --filter @coldchain/db run db:deploy
+          pnpm --filter @coldchain/db run db:seed
+          psql -q -v ON_ERROR_STOP=1 -f scripts/perf-seed.sql "$DATABASE_URL"
+      - name: Migration proof from v0.6.2
+        run: bash scripts/migration-proof.sh "$BASE"
