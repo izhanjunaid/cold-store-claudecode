@@ -139,6 +139,6 @@ test.describe('WF-04 — Full Withdrawal & Settlement', () => {
 
     // UI smoke.
     await page.goto(`/invoices/${invoice.id}`);
-    await expect(page.getByText(invoice.invoice_number)).toBeVisible();
+    await expect(page.getByRole('heading', { name: invoice.invoice_number })).toBeVisible();
   });
 });

@@ -145,10 +145,10 @@ test.describe('WF-08 — Late Payment Surcharge', () => {
     const surchargeAmount = Number(suggestion.suggested_amount_pkr);
     expect(surchargeAmount).toBeCloseTo(baseTotal * 0.02 * 2, 2);
 
-    // 5. Apply it (one-click).
+    // 5. A manager applies it (one-click): adding a charge to a bill needs invoices.manage.
     const applyRes = await request.post(`${API_URL}/v1/invoices/${invoice.id}/surcharges`, {
       data: {},
-      headers: acctHeaders,
+      headers: mgrHeaders,
     });
     expect(applyRes.ok()).toBeTruthy();
 

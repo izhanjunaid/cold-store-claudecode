@@ -4,6 +4,7 @@
  * Owner issues a loan, manager records a repayment, loan transitions to RECOVERED.
  */
 import { test, expect, API_URL, FACILITY_ID, resetFacility } from './fixtures';
+import { assetAccountForPaymentMethod } from '../../../packages/shared/src/accounting-accounts';
 
 test.beforeAll(async () => {
   await resetFacility();
@@ -69,6 +70,7 @@ test.describe('WF-07 — Peshgi Issue & Recovery', () => {
       data: {
         amount_pkr: 100_000,
         payment_method: 'CASH',
+        asset_account_code: assetAccountForPaymentMethod('CASH'),
         repayment_date: new Date().toISOString().slice(0, 10),
       },
       headers: mgrHeaders,

@@ -89,7 +89,7 @@ test.describe('WF-02 — Mid-Storage Ownership Transfer', () => {
 
     // Acknowledgment PDF.
     const ackRes = await request.get(
-      `${API_URL}/v1/lots/${lot.id}/transfer/${transfer.id}/acknowledgment`,
+      `${API_URL}/v1/lots/${lot.id}/transfer/${transfer.transfer_id}/acknowledgment`,
       { headers },
     );
     expect(ackRes.ok()).toBeTruthy();
