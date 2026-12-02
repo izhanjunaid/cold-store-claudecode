@@ -11,6 +11,12 @@ export const CreateOutboundRequest = z.object({
   third_party_release: z.boolean().optional(),
   vehicle_number: VehicleNumber.optional(),
   notes: z.string().optional(),
+  /** Who takes the goods away (docs/31 W-1). A name as told at the desk; the CNIC when the store asks for it. */
+  collected_by_name: z.string().trim().max(100).optional(),
+  collected_by_cnic: z
+    .string()
+    .regex(/^\d{5}-\d{7}-\d$/, 'CNIC is 12345-1234567-1')
+    .optional(),
 });
 export type CreateOutboundRequest = z.infer<typeof CreateOutboundRequest>;
 

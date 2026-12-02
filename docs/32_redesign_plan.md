@@ -304,6 +304,27 @@ Tests: `field-rules.integration.test.ts` (no rule, a required arrival field refu
 
 Clients will notice: new actions on the lot page and a faster arrival screen for mixed trucks.
 
+**Stage 8 as built (2026-11-23, branch `redesign/stage-8-trade-features`, on top of Stage 7; local only).**
+
+- **Count corrections for shortage, rot, a wrong count at arrival, and unclaimed goods** (migrations 0055, 0056; docs/31 Q-1, X-2). On the lot page, the "Inspections" placeholder tab is now "Count corrections". A manager takes units off a lot with the reason, who bears the loss, the day it was found, and a note.
+  - **The rent those units owed up to that day is billed** as a draft bill to the client, by the same rule as every rent bill (the whole stay, less what period bills already charged). Otherwise that rent would be billed to nobody, as the partial change of owner was (T-1). The manager may instead not bill it, with a reason.
+  - Units booked on a withdrawal that has not left cannot be taken. The racks are trimmed fullest-first, as at dispatch, and the trim shows on the lot's timeline as "Count corrected". A lot corrected down to nothing closes.
+  - **Undo** puts the units back on the lot (not placed on a rack) and voids the draft bill. It is refused once the bill is finalised (correct it with a credit note) or once the lot has changed owner.
+  - The monthly revenue accrual counts a lot after its corrections.
+  - New permission "Correct a lot's count" (`lots.correct_count`), default managers and the owner: a correction is how missing stock could be hidden, so a munshi does not have it unless the owner gives it. The gate guard never sees corrections.
+- **Unclaimed goods** use the same action: reason "Nobody collected it", taking all units, which bills the rent to that day and closes the lot. If that bill is never paid, the existing bad-debt write-off applies.
+- **Who collected a withdrawal** (docs/31 W-1): "Collected by" on the withdrawal form, printed on the dispatch note (both languages, and on the signature line). "Collector CNIC" is there too but hidden unless the store asks for it: it is personal data and one more box on the busiest form. Both are in the "Form fields" list, so a store can require them.
+- **A truck carrying several lots** (docs/31 S-3): "Next lot, same truck" on the arrival form saves the lot and keeps the truck, the date, the owner and the room for the next one.
+
+Not done, with the reason:
+- **Money for a loss the store bears.** "Who bears the loss" is recorded, but nothing is posted to the books. Whether a store ever compensates a client is open (questionnaire question 24). If it does, compensation becomes its own document: a new posting to the spoilage expense account (6150, to be added to the system accounts) against the client's own receivable account, on the lot's book, and reversed only through the posting engine.
+- **Counting units up** (more found than arrived). Only removals are recorded; a correction entered by mistake is undone instead.
+- **One gate count for several lots** (docs/31 G-1). The inward gate pass links to one lot only; joining it to several needs a change to the gate pass, and the guard's count is not compared on arrival today. Not started.
+- **Selling for a client** (X-1) and **advance rent at arrival**: still waiting for the questionnaire, as recorded under Stages 4 and 8.
+- The dispatch's weight proration does not know about corrections: a lot that lost units to rot reports a weight variance on its later withdrawals. Only stores that weigh are affected.
+
+Tests: `count-correction.integration.test.ts` (12: rent billed, waived with a reason, racks trimmed, reserved units refused, closing at zero, dates, a season billed earlier, period bill + correction + withdrawal adding up to each unit's own stay, undo and its refusals, permissions, the accrual), the collector test, `count-corrections.test.tsx` (4), the arrival form test for "Next lot, same truck". Checked: API integration 1,125 passed (4 skipped), API unit 315, web 555, `pnpm build` green.
+
 ### Stage 9 — Templates and import (2.12)
 Three templates and the importers.
 
@@ -350,7 +371,7 @@ The three stores, taken from the research:
 | 5 Tax | Built 2026-11-21, local only (push blocked), **not merged** | `redesign/stage-5-tax` (on top of Stage 4) | see "Stage 5 as built" |
 | 6 Papers, numbers, words, language | Built 2026-11-22, local only (push blocked), **not merged** | `redesign/stage-6-papers` (on top of Stage 5) | see "Stage 6 as built"; Urdu covers two forms and is unchecked |
 | 7 Fields, approvals, roles | Built 2026-11-22, local only (push blocked), **not merged** | `redesign/stage-7-fields` (on top of Stage 6) | see "Stage 7 as built" |
-| 8 Missing trade features | Not started | | waits partly on the questionnaire |
+| 8 Missing trade features | Built 2026-11-23, local only (push blocked), **not merged** | `redesign/stage-8-trade-features` (on top of Stage 7) | see "Stage 8 as built"; compensation, selling for a client and advance at arrival wait on the questionnaire |
 | 9 Templates and import | Not started | | |
 | 10 Proof | Not started | | |
 

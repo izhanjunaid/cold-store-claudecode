@@ -71,6 +71,8 @@ export async function outboundRoutes(app: FastifyInstance) {
         thirdPartyRelease: body.third_party_release,
         vehicleNumber: body.vehicle_number,
         notes: body.notes,
+        collectedByName: body.collected_by_name,
+        collectedByCnic: body.collected_by_cnic,
       });
       return sendSuccess(reply.status(201), result);
     },

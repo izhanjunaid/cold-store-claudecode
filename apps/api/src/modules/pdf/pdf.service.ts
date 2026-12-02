@@ -111,6 +111,8 @@ export interface DispatchNoteData {
   quantityWithdrawnBags: number;
   outboundWeightKg: number | null;
   receivingPartyName: string | null;
+  /** Who took the goods away, as told at the desk (docs/31 W-1). */
+  collectedByName?: string | null;
   vehicleNumber: string | null;
   marka?: string | null;
   operatorName: string;

@@ -59,6 +59,7 @@ export const PERMISSION_REGISTRY: PermissionDef[] = [
   { key: 'lots.transfer_ownership', group: 'Inbound & Lots', label: 'Transfer lot ownership', description: 'Record mid-storage ownership transfers and print acknowledgments.', defaultMinRole: 'MANAGER' },
 
   // Outbound
+  { key: 'lots.correct_count', group: 'Inbound & Lots', label: 'Correct a lot\'s count', description: 'Take units off a lot that were found short, rotted, miscounted or left unclaimed, and undo such a correction.', defaultMinRole: 'MANAGER' },
   { key: 'entries.backdate', group: 'Inbound & Lots', label: 'Date entries outside the window', description: 'Save an arrival or a withdrawal with a future date, or dated further back than the backdating limit.', defaultMinRole: 'MANAGER' },
   { key: 'outbound.record', group: 'Outbound & Dispatch', label: 'Record withdrawals', description: 'Create outbound events, record weigh-out, print dispatch notes.', defaultMinRole: 'OPERATOR' },
   { key: 'outbound.finalize', group: 'Outbound & Dispatch', label: 'Finalize outbound', description: 'Finalize an outbound event (generates the invoice).', defaultMinRole: 'MANAGER' },

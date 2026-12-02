@@ -116,7 +116,7 @@ export const DashboardUnbilledInvoiceRow = z.object({
   billing_party_name: z.string(),
   total_pkr: z.number(),
   invoice_date: z.string(),
-  source: z.enum(['DISPATCH', 'TRANSFER']),
+  source: z.enum(['DISPATCH', 'TRANSFER', 'PERIOD_RENT', 'COUNT_CORRECTION']),
 });
 export type DashboardUnbilledInvoiceRowType = z.infer<typeof DashboardUnbilledInvoiceRow>;
 

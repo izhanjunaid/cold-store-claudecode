@@ -37,7 +37,7 @@ export interface LotPlacements {
 
 interface LotMovement {
   id: string;
-  movement_type: 'PLACEMENT' | 'RACK_TRANSFER' | 'ROOM_TRANSFER' | 'WITHDRAWAL_PICK';
+  movement_type: 'PLACEMENT' | 'RACK_TRANSFER' | 'ROOM_TRANSFER' | 'WITHDRAWAL_PICK' | 'COUNT_CORRECTION';
   from_chamber_name: string | null;
   to_chamber_name: string | null;
   from_rack_name: string | null;
@@ -422,6 +422,7 @@ const MOVEMENT_LABELS: Record<LotMovement['movement_type'], string> = {
   RACK_TRANSFER: 'Rack transfer',
   ROOM_TRANSFER: 'Room transfer',
   WITHDRAWAL_PICK: 'Picked for dispatch',
+  COUNT_CORRECTION: 'Count corrected',
 };
 
 function movementRoute(m: LotMovement): string {
@@ -431,7 +432,7 @@ function movementRoute(m: LotMovement): string {
   if (m.movement_type === 'RACK_TRANSFER') {
     return `${m.from_rack_name ?? '?'} → ${m.to_rack_name ?? '?'}`;
   }
-  if (m.movement_type === 'WITHDRAWAL_PICK') {
+  if (m.movement_type === 'WITHDRAWAL_PICK' || m.movement_type === 'COUNT_CORRECTION') {
     return `from ${m.from_rack_name ?? '?'}`;
   }
   return m.to_rack_name ? `onto ${m.to_rack_name}` : `off ${m.from_rack_name ?? '?'}`;

@@ -99,3 +99,20 @@ describe('dating an entry outside the window is a permission', () => {
     await fx.call('POST', '/v1/permissions/reset', fx.tokens.owner);
   });
 });
+
+describe('who collected a withdrawal (docs/31 W-1)', () => {
+  it('the name and CNIC are kept on the withdrawal, and a store can require the name', async () => {
+    await rules({});
+    const lot = await arrive();
+    const ok = await book(lot.body.data.id, { collected_by_name: 'Rafiq (driver)', collected_by_cnic: '35202-1234567-1' });
+    expect(ok.status).toBe(201);
+    expect(ok.body.data).toMatchObject({ collected_by_name: 'Rafiq (driver)', collected_by_cnic: '35202-1234567-1' });
+    expect((await book(lot.body.data.id, { collected_by_cnic: '1234' })).status).toBe(400);
+
+    await rules({ 'withdrawal.collected_by_name': 'REQUIRED' });
+    const refused = await book(lot.body.data.id);
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.message).toBe('Collected by is required at this store');
+    await rules({});
+  });
+});

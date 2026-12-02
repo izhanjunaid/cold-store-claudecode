@@ -389,6 +389,7 @@ model Facility {
   gatePasses       GatePass[]
   creditApprovals  PartyCreditApproval[]
   settingVersions  FacilitySettingVersion[]
+  countCorrections LotCountCorrection[]
   cashHandovers    CashHandover[]
   gateCountAttempts GateCountAttempt[]
 
@@ -447,6 +448,7 @@ model User {
   advanceRecoveriesCreated EmployeeAdvanceRecovery[] @relation("EmployeeAdvanceRecoveryCreatedBy")
   gatePassesCreated        GatePass[]                @relation("GatePassCreatedBy")
   settingVersions          FacilitySettingVersion[]  @relation("SettingVersionAuthor")
+  countCorrections         LotCountCorrection[]      @relation("CorrectionAuthor")
   gateCountAttempts        GateCountAttempt[]        @relation("GateCountAttemptBy")
   lotMovements             LotMovement[]             @relation("LotMovementMovedBy")
 
@@ -593,6 +595,36 @@ model PartyCreditApproval {
 
   @@index([facilityId, partyId], map: "party_credit_approvals_party_idx")
   @@map("party_credit_approvals")
+}
+
+/// Units taken off a lot: found short, rotted, miscounted, or unclaimed and disposed of (0056, docs/32 Stage 8).
+/// Never deleted; an undone correction keeps its row with undone_*.
+model LotCountCorrection {
+  id               String    @id @default(uuid()) @db.Uuid
+  facilityId       String    @map("facility_id") @db.Uuid
+  lotId            String    @map("lot_id") @db.Uuid
+  correctionDate   DateTime  @map("correction_date") @db.Date
+  bags             Int
+  /// SHORTAGE, ROT, RECOUNT or UNCLAIMED.
+  reason           String    @db.VarChar(20)
+  /// CLIENT or STORE: recorded only, nothing is posted for it.
+  borneBy          String    @map("borne_by") @db.VarChar(10)
+  note             String?   @db.Text
+  rentInvoiceId    String?   @map("rent_invoice_id") @db.Uuid
+  rentWaivedReason String?   @map("rent_waived_reason") @db.Text
+  createdBy        String    @map("created_by") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  undoneAt         DateTime? @map("undone_at") @db.Timestamptz()
+  undoneBy         String?   @map("undone_by") @db.Uuid
+  undoReason       String?   @map("undo_reason") @db.Text
+
+  facility    Facility @relation(fields: [facilityId], references: [id])
+  lot         Lot      @relation(fields: [lotId], references: [id])
+  rentInvoice Invoice? @relation("CorrectionRentInvoice", fields: [rentInvoiceId], references: [id])
+  author      User     @relation("CorrectionAuthor", fields: [createdBy], references: [id])
+
+  @@index([lotId, correctionDate], map: "lot_count_corrections_lot_idx")
+  @@map("lot_count_corrections")
 }
 
 /// One saved change of one business setting and the day it takes effect (0049, docs/32 2.2).
@@ -805,6 +837,7 @@ model Lot {
   /// The season rent on these bags is already billed (to a previous owner); a withdrawal bills none.
   seasonFeeBilled     Boolean   @default(false) @map("season_fee_billed")
   securesLoans        PartyLoanLot[]
+  countCorrections    LotCountCorrection[]
   /// Where the present owner's rent starts when it is not the latest change of owner (0051).
   rentStartDate       DateTime? @map("rent_start_date") @db.Date
   /// Rent per unit already billed on these units under another lot number (0051).
@@ -881,6 +914,9 @@ model OutboundEvent {
   outboundWeightKg      Decimal?       @map("outbound_weight_kg") @db.Decimal(10, 2)
   outboundDate          DateTime       @map("outbound_date") @db.Date
   receivingPartyId      String?        @map("receiving_party_id") @db.Uuid
+  /// Who took the goods away, as told at the desk (0056, docs/31 W-1).
+  collectedByName       String?        @map("collected_by_name") @db.VarChar(100)
+  collectedByCnic       String?        @map("collected_by_cnic") @db.VarChar(15)
   ownerPartyIdSnapshot  String?        @map("owner_party_id_snapshot") @db.Uuid
   vehicleNumber         String?        @map("vehicle_number") @db.VarChar(30)
   dispatchNoteNumber    String?        @map("dispatch_note_number") @db.VarChar(30)
@@ -968,6 +1004,7 @@ model Invoice {
 
   facility        Facility            @relation(fields: [facilityId], references: [id])
   surchargeOf     Invoice?            @relation("InvoiceSurcharge", fields: [surchargeOfInvoiceId], references: [id])
+  countCorrections LotCountCorrection[] @relation("CorrectionRentInvoice")
   surcharges      Invoice[]           @relation("InvoiceSurcharge")
   lot             Lot                 @relation(fields: [lotId], references: [id])
   outboundEvent   OutboundEvent?      @relation(fields: [outboundEventId], references: [id])
@@ -1661,6 +1698,7 @@ enum LotMovementType {
   RACK_TRANSFER
   ROOM_TRANSFER
   WITHDRAWAL_PICK
+  COUNT_CORRECTION
 }
 
 model Rack {

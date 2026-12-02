@@ -55,6 +55,8 @@ const lotInclude = {
   ownershipHistory: { select: { eventType: true, effectiveDate: true } },
   outboundEvents: { where: { status: 'DISPATCHED' as const }, select: { outboundDate: true, quantityWithdrawnBags: true } },
   childLots: { select: { inboundDate: true, quantityBags: true } },
+  // Units taken off by a count correction are not in the room after it (docs/32 Stage 8).
+  countCorrections: { where: { undoneAt: null }, select: { correctionDate: true, bags: true } },
 } satisfies Prisma.LotInclude;
 
 type LotForAccrual = Prisma.LotGetPayload<{ include: typeof lotInclude }>;
@@ -106,7 +108,8 @@ export class RevenueAccrualService {
       const bags =
         lot.quantityBags -
         lot.outboundEvents.filter((o) => o.outboundDate <= periodEnd).reduce((s, o) => s + o.quantityWithdrawnBags, 0) -
-        lot.childLots.filter((c) => c.inboundDate <= periodEnd).reduce((s, c) => s + c.quantityBags, 0);
+        lot.childLots.filter((c) => c.inboundDate <= periodEnd).reduce((s, c) => s + c.quantityBags, 0) -
+        lot.countCorrections.filter((c) => c.correctionDate <= periodEnd).reduce((s, c) => s + c.bags, 0);
       if (bags <= 0) continue;
       const billingStart = billingPeriodStart({
         inboundDate: lot.inboundDate,
