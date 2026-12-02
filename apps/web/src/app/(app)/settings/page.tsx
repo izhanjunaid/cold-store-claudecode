@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { apiClient } from '@/lib/api-client';
 import { qk } from '@/lib/query-keys';
-import { localIsoDate, type FacilityResponseType } from '@coldchain/shared';
+import { localIsoDate, taxRulesOf, type FacilityResponseType, type TaxRule } from '@coldchain/shared';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { PageHeader } from '@/components/layout/page-header';
 import { SoftwareVersion } from '@/components/settings/software-version';
 import { SettingChanges } from '@/components/settings/setting-changes';
+import { TaxRulesEditor } from '@/components/settings/tax-rules-editor';
 
 import { PageSkeleton } from '@/components/page-skeleton';
 interface Commodity {
@@ -45,12 +46,12 @@ export default function SettingsPage() {
   const [phone, setPhone] = useState('');
   const [gstNumber, setGstNumber] = useState('');
   const [weightThreshold, setWeightThreshold] = useState('5');
-  const [gstRegistered, setGstRegistered] = useState(false);
+  // Tax on bills as named rules (docs/32 2.8). None = no tax.
+  const [taxRules, setTaxRules] = useState<TaxRule[]>([]);
   const [numberFormat, setNumberFormat] = useState<'en-PK' | 'en-IN'>('en-PK');
   const [alertThresholds, setAlertThresholds] = useState<Record<string, number>>({});
   const [chamberWarningPct, setChamberWarningPct] = useState('90');
   const [backdatingMaxDays, setBackdatingMaxDays] = useState('');
-  const [gstDefaultRate, setGstDefaultRate] = useState('18');
   const [surchargeEnabled, setSurchargeEnabled] = useState(false);
   const [surchargePctPerMonth, setSurchargePctPerMonth] = useState('2');
   const [surchargeGraceDays, setSurchargeGraceDays] = useState('30');
@@ -86,12 +87,12 @@ export default function SettingsPage() {
         setPhone(f.phone ?? '');
         setGstNumber(f.gst_number ?? '');
         setWeightThreshold(String(f.settings.weight_dispute_threshold_kg));
-        setGstRegistered(f.settings.gst_registered);
+        // A store still on the old single rate shows it as its one rule.
+        setTaxRules(taxRulesOf(f.settings));
         setNumberFormat(f.settings.number_format);
         setAlertThresholds(f.settings.storage_alert_thresholds ?? {});
         setChamberWarningPct(String(f.settings.chamber_capacity_warning_pct ?? 90));
         setBackdatingMaxDays(f.settings.backdating_max_days == null ? '' : String(f.settings.backdating_max_days));
-        setGstDefaultRate(String(f.settings.gst_default_rate ?? 18));
         setSurchargeEnabled(f.settings.late_payment_surcharge?.enabled ?? false);
         setSurchargePctPerMonth(String(f.settings.late_payment_surcharge?.pct_per_month ?? 2));
         setSurchargeGraceDays(String(f.settings.late_payment_surcharge?.grace_days ?? 30));
@@ -128,11 +129,13 @@ export default function SettingsPage() {
           settings: {
             weight_dispute_threshold_kg: Number(weightThreshold) || 0,
             storage_alert_thresholds: cleanedThresholds,
-            gst_registered: gstRegistered,
+            tax_rules: taxRules.filter((r) => r.name.trim() !== ''),
+            // Kept in step for the previous version of the app, which reads only these two.
+            gst_registered: taxRules.length > 0,
             number_format: numberFormat,
             chamber_capacity_warning_pct: Math.min(100, Math.max(1, Math.floor(Number(chamberWarningPct) || 90))),
             backdating_max_days: backdatingMaxDays.trim() === '' ? null : Math.max(0, Math.floor(Number(backdatingMaxDays) || 0)),
-            gst_default_rate: Math.min(100, Math.max(0, Number(gstDefaultRate) || 0)),
+            gst_default_rate: Math.min(100, Math.max(0, taxRules[0]?.rate_pct ?? 0)),
             late_payment_surcharge: {
               enabled: surchargeEnabled,
               pct_per_month: Math.min(100, Math.max(0, Number(surchargePctPerMonth) || 0)),
@@ -214,15 +217,10 @@ export default function SettingsPage() {
               </Field>
             </div>
 
-            <label className="flex items-center gap-2.5 text-sm">
-              <Checkbox checked={gstRegistered} onCheckedChange={(c) => setGstRegistered(!!c)} />
-              GST Registered
-            </label>
-            {gstRegistered && (
-              <Field label="Default GST Rate (%)" hint="Pre-filled on new invoices; editable per draft invoice." className="md:w-64">
-                <Input type="number" min={0} max={100} step={0.5} value={gstDefaultRate} onChange={(e) => setGstDefaultRate(e.target.value)} className="tabular-nums" />
-              </Field>
-            )}
+            <div>
+              <Label className="mb-2 block">Tax on bills</Label>
+              <TaxRulesEditor rules={taxRules} onChange={setTaxRules} goods={commodities} />
+            </div>
 
             <div>
               <Label className="mb-2 block">Number Format</Label>

@@ -235,6 +235,23 @@ Migration: a store with tax on gets one rule at its present rate from the beginn
 
 Clients will notice: nothing, unless they open the new tax settings.
 
+**Stage 5 as built (2026-11-21, branch `redesign/stage-5-tax`, on top of Stage 4; not pushed, see below).**
+
+- **Tax on bills is a list of rules** (Settings). Each rule has the name printed on the bill, the authority it is paid to (PRA, SRB, KPRA, BRA), a rate, and the goods it applies to: all goods, or only those ticked. A province that exempts the storage of fresh produce ticks the other goods. No rule means no tax, which is the normal case.
+- **Rules are dated** because they are a business setting (Stage 1): to start 8% on 1 July, change the rate and set "Takes effect from". A bill reads the rules in force on its own date, for its own goods.
+- **The bill keeps the rule's name** (migration 0054). The bill page and the printed bill show it. Bills made before show "GST" as they did.
+- **The silent 18% default is gone.** A store that is registered and never typed a rate was charging 18%; the update writes 18 into that store's settings, so its bills do not change. A store on the old switch and rate is read as one rule named "GST".
+- **A new store with a tax number is no longer switched to charging tax** by the installer.
+
+Not done, with the reason:
+- **"Which charges a rule applies to" and "prices include tax".** Every charge on a bill is taxed at the bill's one rate, as today. Splitting the rate by line means changing the one function all bills are priced through, and no source or client has asked for it. Both wait for a store that needs them.
+- **Tax rules are not a separate table.** They live in the dated settings, which already give them a start date, an author and a history.
+- The provincial rates found in the research are not pre-filled. They go into the store templates of Stage 9, each marked "confirm with your tax adviser".
+
+Tests: `tax-rules.test.ts` (no tax, the old single rate, all goods, listed goods, two rules), `tax-rules.integration.test.ts` (a real bill under a rule, the name kept after a rename, exempt goods, a rate that starts on a future day, a malformed rule refused), three tests on the Settings screen. Checked: API integration 1,100 passed (4 skipped), API unit 313, web 540, `pnpm build` green.
+
+**Pushing is blocked (2026-11-21).** GitHub refuses pushes and new pull requests for this account with "You must verify your email address" (github.com/settings/emails). Only the owner can do that. Stages 4 and 5 are committed on this machine on `redesign/stage-4-client-terms` and `redesign/stage-5-tax`.
+
 ### Stage 6 — Papers, numbers, words, language (2.9)
 Store header; per-paper choices; number patterns; the word list in English and Urdu with store overrides; the PDF engine kept running.
 
@@ -300,8 +317,8 @@ The three stores, taken from the research:
 | 1 Dated settings | Built 2026-11-17, PR #54 open, CI green, **not merged** | `redesign/stage-1-dated-settings` (on top of Stage 0) | see "Stage 1 as built" |
 | 2 Goods and units | Built 2026-11-18, PR #55 open, **not merged** | `redesign/stage-2-goods-units` (on top of Stage 1) | see "Stage 2 as built" |
 | 3 Rent | Built 2026-11-19, PR #56 open, **not merged** | `redesign/stage-3-rent` (on top of Stage 2) | see "Stage 3 as built" |
-| 4 Client terms, arhti, peshgi | Built 2026-11-20, **not merged** | `redesign/stage-4-client-terms` (on top of Stage 3) | see "Stage 4 as built"; advance at arrival moved to Stage 8 |
-| 5 Tax | Not started | | |
+| 4 Client terms, arhti, peshgi | Built 2026-11-20, local only (push blocked), **not merged** | `redesign/stage-4-client-terms` (on top of Stage 3) | see "Stage 4 as built"; advance at arrival moved to Stage 8 |
+| 5 Tax | Built 2026-11-21, local only (push blocked), **not merged** | `redesign/stage-5-tax` (on top of Stage 4) | see "Stage 5 as built" |
 | 6 Papers, numbers, words, language | Not started | | |
 | 7 Fields, approvals, roles | Not started | | |
 | 8 Missing trade features | Not started | | waits partly on the questionnaire |

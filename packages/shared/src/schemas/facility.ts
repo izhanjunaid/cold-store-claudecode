@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TaxRule } from '../tax';
 
 export const LatePaymentSurchargeRule = z.object({
   enabled: z.boolean(),
@@ -116,6 +117,9 @@ export const FacilitySettings = z.object({
   // Arhti pays (docs/32 2.7): a lot of a farmer who has an arhti is billed to that arhti unless
   // the arrival form names someone else. The arhti's statement then carries all his farmers' bills.
   bill_farmer_lots_to_arhti: z.boolean(),
+  // Tax on bills as named rules (docs/32 2.8, ../tax.ts). Empty = no tax. When empty, the older
+  // gst_registered / gst_default_rate pair above is still honoured for a store that has not moved.
+  tax_rules: z.array(TaxRule).max(10),
 });
 export type FacilitySettingsType = z.infer<typeof FacilitySettings>;
 
@@ -130,7 +134,8 @@ export const DEFAULT_FACILITY_SETTINGS: FacilitySettingsType = {
   // explicitly opt back into null (unlimited) so historically-dated test
   // data keeps working — see apps/api/src/test/setup.ts, prisma/seed.ts.
   backdating_max_days: 7,
-  gst_default_rate: 18,
+  // No rate until the owner types one: 18% was a default no province charges on this service (docs/31 TX-1).
+  gst_default_rate: 0,
   fiscal_year_start_month: 7, // July — Pakistan's fiscal year (DEFAULT_FY_START_MONTH in fiscal.ts)
   late_payment_surcharge: { enabled: false, pct_per_month: 2, grace_days: 30 },
   revenue_accrual: { start_date: null },
@@ -156,6 +161,7 @@ export const DEFAULT_FACILITY_SETTINGS: FacilitySettingsType = {
   peshgi_leave_rule: 'WARN',
   peshgi_limit_per_unit_pkr: null,
   bill_farmer_lots_to_arhti: false,
+  tax_rules: [],
 };
 
 /** One saved change of one business setting and the day it takes effect (docs/32 section 2.2). */

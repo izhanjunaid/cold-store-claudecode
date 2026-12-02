@@ -28,11 +28,15 @@ const LABEL: Record<string, string> = {
   peshgi_leave_rule: 'Goods securing unpaid peshgi',
   peshgi_limit_per_unit_pkr: 'Most peshgi per unit (PKR)',
   bill_farmer_lots_to_arhti: 'Arhtis pay for their farmers',
+  tax_rules: 'Tax on bills',
 };
 
 function show(value: unknown): string {
   if (value === null || value === undefined) return 'not set';
   if (typeof value === 'boolean') return value ? 'On' : 'Off';
+  if (Array.isArray(value)) {
+    return value.length === 0 ? 'none' : value.map((v) => show(v)).join(' | ');
+  }
   if (typeof value === 'object') {
     return Object.entries(value as Record<string, unknown>)
       .map(([k, v]) => `${k.replace(/_/g, ' ')}: ${show(v)}`)

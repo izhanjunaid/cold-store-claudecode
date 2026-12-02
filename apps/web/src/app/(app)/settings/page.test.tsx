@@ -122,3 +122,41 @@ describe('Settings — dated changes (docs/32 section 2.2)', () => {
     expect(screen.getByText('2099-07-01')).toBeInTheDocument();
   });
 });
+
+describe('Settings — tax rules (docs/32 section 2.8)', () => {
+  const patchBody = () => {
+    const call = apiClient.mock.calls.find(([p, o]) => p === '/v1/facilities/me' && (o as { method?: string })?.method === 'PATCH');
+    return (call?.[1] as { body: { settings: Record<string, unknown> } } | undefined)?.body.settings;
+  };
+  const save = async () => {
+    fireEvent.click(screen.getAllByRole('button', { name: /save settings/i })[0]!);
+    await waitFor(() => expect(patchBody()).toBeDefined());
+    return patchBody()!;
+  };
+
+  it('a store with no tax says so and saves no rule', async () => {
+    renderPage();
+    expect(await screen.findByText('No tax is charged on bills.')).toBeInTheDocument();
+    expect(await save()).toMatchObject({ tax_rules: [], gst_registered: false, gst_default_rate: 0 });
+  });
+
+  it('a store on the old single rate sees it as its one rule', async () => {
+    settings = { ...SETTINGS, gst_registered: true, gst_default_rate: 5 };
+    renderPage();
+    expect(await screen.findByDisplayValue('GST')).toBeInTheDocument();
+    expect(screen.getByLabelText('Rate (%)')).toHaveValue(5);
+    expect(await save()).toMatchObject({ tax_rules: [{ name: 'GST', rate_pct: 5, goods: 'ALL' }], gst_registered: true, gst_default_rate: 5 });
+  });
+
+  it('adding a tax sends its name, authority and rate', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /add a tax/i }));
+    fireEvent.change(screen.getByPlaceholderText(/PRA, SRB/), { target: { value: 'PRA' } });
+    fireEvent.change(screen.getByLabelText('Rate (%)'), { target: { value: '8' } });
+    expect(await save()).toMatchObject({
+      tax_rules: [{ name: 'Sales tax on services', authority: 'PRA', rate_pct: 8, goods: 'ALL' }],
+      gst_registered: true,
+      gst_default_rate: 8,
+    });
+  });
+});

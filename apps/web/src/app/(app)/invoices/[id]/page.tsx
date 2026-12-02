@@ -59,6 +59,7 @@ interface Invoice {
   discount_value: number | null;
   discount_amount_pkr: number;
   gst_rate: number;
+  tax_label?: string | null;
   gst_amount_pkr: number;
   total_pkr: number;
   amount_paid_pkr: number;
@@ -505,7 +506,7 @@ export default function InvoiceDetailPage() {
               </div>
             )}
             <div className="flex justify-between">
-              <span className="text-muted-foreground">GST ({invoice.gst_rate}%)</span>
+              <span className="text-muted-foreground">{invoice.tax_label ?? 'GST'} ({invoice.gst_rate}%)</span>
               <span className="tabular-nums">{formatMoney(invoice.gst_amount_pkr)}</span>
             </div>
             <div className="flex justify-between border-t pt-1 text-base font-bold">
