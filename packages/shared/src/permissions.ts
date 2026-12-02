@@ -10,8 +10,10 @@
 // OWNER (never grantable) to prevent privilege-escalation / self-lockout.
 //
 // NOT in this matrix (deliberately fixed business rules, documented in
-// docs/07): KATCHI book access (MANAGER read / OWNER write — an audit control),
-// backdating and third-party release (MANAGER+, seniority-based). Reference-data
+// docs/07): KATCHI book access (MANAGER read / OWNER write — an audit control)
+// and third-party release (MANAGER+, seniority-based). Dating an entry outside
+// the backdating window was fixed to MANAGER+ until docs/32 Stage 7; it is the
+// key entries.backdate now, with the same default. Reference-data
 // GET routes stay authenticate-only so every role keeps read access it has today.
 // ============================================================================
 
@@ -57,6 +59,7 @@ export const PERMISSION_REGISTRY: PermissionDef[] = [
   { key: 'lots.transfer_ownership', group: 'Inbound & Lots', label: 'Transfer lot ownership', description: 'Record mid-storage ownership transfers and print acknowledgments.', defaultMinRole: 'MANAGER' },
 
   // Outbound
+  { key: 'entries.backdate', group: 'Inbound & Lots', label: 'Date entries outside the window', description: 'Save an arrival or a withdrawal with a future date, or dated further back than the backdating limit.', defaultMinRole: 'MANAGER' },
   { key: 'outbound.record', group: 'Outbound & Dispatch', label: 'Record withdrawals', description: 'Create outbound events, record weigh-out, print dispatch notes.', defaultMinRole: 'OPERATOR' },
   { key: 'outbound.finalize', group: 'Outbound & Dispatch', label: 'Finalize outbound', description: 'Finalize an outbound event (generates the invoice).', defaultMinRole: 'MANAGER' },
 

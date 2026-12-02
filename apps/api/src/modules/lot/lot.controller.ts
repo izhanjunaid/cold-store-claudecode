@@ -50,6 +50,7 @@ export async function lotRoutes(app: FastifyInstance) {
         facilityId: request.user!.facilityId,
         createdBy: request.user!.userId,
         userRole: request.user!.role,
+        canBackdate: (await app.ensurePermissions(request)).has('entries.backdate'),
         ownerPartyId: body.owner_party_id,
         billingPartyId: body.billing_party_id,
         commodityId: body.commodity_id,

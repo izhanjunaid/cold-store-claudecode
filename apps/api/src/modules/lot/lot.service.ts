@@ -1,3 +1,4 @@
+import { missingRequiredField } from '@coldchain/shared';
 import { unpaidPeshgiOnLot } from '../peshgi/secured-stock';
 import { lotUnit } from '../../common/lot-unit';
 import { roomLoads, spaceTaken } from '../../common/room-load';
@@ -115,6 +116,8 @@ export interface CreateLotInput {
   facilityId: string;
   createdBy: string;
   userRole?: string;
+  /** Holds entries.backdate. Left out (internal callers), the old MANAGER+ rule decides. */
+  canBackdate?: boolean;
   ownerPartyId: string;
   billingPartyId?: string;
   commodityId: string;
@@ -262,6 +265,17 @@ export class LotService {
     // backdating checks below.
     const settings = await settingsOn(this.prisma, input.facilityId);
 
+    // Fields this store requires on the arrival form (docs/32 2.10).
+    const missing = missingRequiredField(settings.field_rules, 'arrival', {
+      variety_id: input.varietyId,
+      marka: input.marka,
+      vehicle_number: input.vehicleNumber,
+      quality_grade_inbound: input.qualityGradeInbound,
+      accepted_weight_kg: input.acceptedWeightKg,
+      notes: input.notes,
+    });
+    if (missing) throw Errors.VALIDATION_ERROR(`${missing.label} is required at this store`, missing.field);
+
     // 3a. Capacity check (aggregate over ACTIVE lots)
     // The room these units take, in the room's capacity units (docs/32 2.4).
     const currentOccupancy = (await roomLoads(this.prisma, [input.chamberId])).get(input.chamberId) ?? 0;
@@ -317,7 +331,7 @@ export class LotService {
     // 5a. Date guards: below MANAGER, no future inbound date (it would shorten the
     // billed stay) and backdating only within the configured window; MANAGER+ may
     // exceed both (audit-logged via trigger).
-    const isManager = roleAtLeast(input.userRole, 'MANAGER');
+    const isManager = input.canBackdate ?? roleAtLeast(input.userRole, 'MANAGER');
     if (!isManager && inboundIso > today) {
       throw Errors.DATE_IN_FUTURE('inbound_date');
     }

@@ -21,6 +21,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { PageSkeleton } from '@/components/page-skeleton';
 import { Units } from '@/lib/units';
 import { T } from '@/lib/words';
+import { useFieldRules } from '@/lib/field-rules';
 
 interface Lot {
   id: string;
@@ -63,6 +64,8 @@ export interface WithdrawFormProps {
  */
 export function WithdrawForm({ lotId, variant = 'page', onCreated, onCancel, plateSuggestions, fixedPlate }: WithdrawFormProps) {
   const user = useAuthStore((s) => s.user);
+  // Fields this store hides or requires (docs/32 2.10).
+  const rule = useFieldRules();
 
   const [lot, setLot] = useState<Lot | null>(null);
   const { data: location } = useLotPlacements(lotId);
@@ -347,26 +350,36 @@ export function WithdrawForm({ lotId, variant = 'page', onCreated, onCancel, pla
             )}
             <p className="text-xs text-muted-foreground">The gate checks the truck by this plate.</p>
           </div>
-          <div className="space-y-1.5">
-            <Label><T>Receiving party</T></Label>
-            <PartyPicker
-              clearable
-              value={form.receiving_party_id}
-              // A new receiver needs the third-party box ticked afresh.
-              onChange={(v) => setForm({ ...form, receiving_party_id: v, third_party_release: false })}
-              placeholder="— Optional —"
-              testId="combobox-receiving_party_id"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label><T>Notes</T></Label>
-            <Textarea
-              value={form.notes}
-              onChange={(e) => setForm({ ...form, notes: e.target.value })}
-              rows={1}
-              placeholder="Optional"
-            />
-          </div>
+          {rule('withdrawal.receiving_party_id') !== 'HIDDEN' && (
+            <div className="space-y-1.5">
+              <Label>
+                <T>Receiving party</T>
+                {rule('withdrawal.receiving_party_id') === 'REQUIRED' && <span className="text-destructive"> *</span>}
+              </Label>
+              <PartyPicker
+                clearable
+                value={form.receiving_party_id}
+                // A new receiver needs the third-party box ticked afresh.
+                onChange={(v) => setForm({ ...form, receiving_party_id: v, third_party_release: false })}
+                placeholder={rule('withdrawal.receiving_party_id') === 'REQUIRED' ? 'Select party' : '— Optional —'}
+                testId="combobox-receiving_party_id"
+              />
+            </div>
+          )}
+          {rule('withdrawal.notes') !== 'HIDDEN' && (
+            <div className="space-y-1.5">
+              <Label>
+                <T>Notes</T>
+                {rule('withdrawal.notes') === 'REQUIRED' && <span className="text-destructive"> *</span>}
+              </Label>
+              <Textarea
+                value={form.notes}
+                onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                rows={1}
+                placeholder={rule('withdrawal.notes') === 'REQUIRED' ? '' : 'Optional'}
+              />
+            </div>
+          )}
 
           {isThirdParty && (
             <div className="col-span-full">

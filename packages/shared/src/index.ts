@@ -37,3 +37,4 @@ export * from './chart';
 export * from './journal-sources';
 export * from './tariff';
 export * from './tax';
+export * from './field-rules';

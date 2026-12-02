@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { apiClient } from '@/lib/api-client';
 import { qk } from '@/lib/query-keys';
-import { localIsoDate, taxRulesOf, type FacilityResponseType, type TaxRule } from '@coldchain/shared';
+import { localIsoDate, taxRulesOf, type FacilityResponseType, type FieldRule, type TaxRule } from '@coldchain/shared';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -17,6 +17,7 @@ import { SoftwareVersion } from '@/components/settings/software-version';
 import { SettingChanges } from '@/components/settings/setting-changes';
 import { TaxRulesEditor } from '@/components/settings/tax-rules-editor';
 import { NumberingEditor, type Numbering } from '@/components/settings/numbering-editor';
+import { FieldRulesEditor } from '@/components/settings/field-rules-editor';
 
 import { PageSkeleton } from '@/components/page-skeleton';
 interface Commodity {
@@ -52,6 +53,7 @@ export default function SettingsPage() {
   // The store's own document numbers (docs/32 2.9). Empty = the built-in numbering.
   const [numbering, setNumbering] = useState<Numbering>({});
   // Words on screen (docs/32 2.9): the store's default language and its own word for "Room".
+  const [fieldRules, setFieldRules] = useState<Record<string, FieldRule>>({});
   const [language, setLanguageDefault] = useState<'en' | 'ur'>('en');
   const [roomWord, setRoomWord] = useState('');
   const [numberFormat, setNumberFormat] = useState<'en-PK' | 'en-IN'>('en-PK');
@@ -96,6 +98,7 @@ export default function SettingsPage() {
         // A store still on the old single rate shows it as its one rule.
         setTaxRules(taxRulesOf(f.settings));
         setNumbering(f.settings.numbering ?? {});
+        setFieldRules(f.settings.field_rules ?? {});
         setLanguageDefault(f.settings.language ?? 'en');
         setRoomWord(f.settings.words?.['Room'] ?? '');
         setNumberFormat(f.settings.number_format);
@@ -139,6 +142,7 @@ export default function SettingsPage() {
             weight_dispute_threshold_kg: Number(weightThreshold) || 0,
             storage_alert_thresholds: cleanedThresholds,
             tax_rules: taxRules.filter((r) => r.name.trim() !== ''),
+            field_rules: fieldRules,
             language,
             words: { ...(facility?.settings.words ?? {}), Room: roomWord.trim() },
             // A paper with no code yet is left on the built-in numbering.
@@ -337,7 +341,7 @@ export default function SettingsPage() {
         </Card>
 
         <Card>
-          <CardHeader><CardTitle className="text-sm">Dispatch</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-sm">How this store dispatches</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             <p className="text-xs text-muted-foreground">
               Normally a manager finishes every truck: dispatch, bill and take the money. With one-person dispatch
@@ -383,6 +387,13 @@ export default function SettingsPage() {
                 <span className="block text-xs text-muted-foreground">No bill at the sale. The buyer pays all the rent not yet billed when the goods leave.</span>
               </span>
             </label>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle className="text-sm">Form fields</CardTitle></CardHeader>
+          <CardContent>
+            <FieldRulesEditor value={fieldRules} onChange={setFieldRules} />
           </CardContent>
         </Card>
 

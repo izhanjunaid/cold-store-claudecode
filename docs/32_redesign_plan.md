@@ -282,6 +282,19 @@ Field rules; the single dispatch page; rank rules become permissions.
 
 Clients will notice: nothing by default.
 
+**Stage 7 as built (2026-11-22, branch `redesign/stage-7-fields`, on top of Stage 6; local only).**
+
+- **Fields a store hides or requires** (Settings, "Form fields"). A fixed list of the optional fields on the arrival form (variety, marka, vehicle number, quality grade, weight, notes) and the withdrawal form (vehicle number, receiving party, notes). Each is optional unless the store says otherwise. "Must be filled" is enforced by the server too, and the refusal names the field. Weight, and the plate at withdrawal (the gate matches a truck by it), can be required but not hidden.
+- **Dating an entry outside the window is a permission** (`entries.backdate`) in the existing matrix, with the same default as the fixed rule it replaces: managers and the owner. The owner can now give it to a munshi, or take it from a manager.
+- The dispatch card on Settings is titled "How this store dispatches".
+
+Not done, with the reason:
+- **The party form has no field rules.** Its optional fields (second phone, address, Urdu name, CNIC) were not asked about by any source or by the owner. The mechanism (`packages/shared/src/field-rules.ts`) takes a new field by adding one line.
+- **Rough book (KATCHI) access stays fixed by rank.** It is an audit control that protects the official books, and the brief keeps rules that protect client data. Third-party release and the gate's manager controls also stay fixed by rank, as before.
+- **The dispatch switches are on two cards side by side** ("Dispatch Desk Cash" and "How this store dispatches"), not merged into one page.
+
+Tests: `field-rules.integration.test.ts` (no rule, a required arrival field refused by name, weight required, a required withdrawal field, bad rules refused, the backdating permission granted and taken away), a Settings screen test. Checked: API integration 1,112 passed (4 skipped), API unit 315, web 550, `pnpm build` green.
+
 ### Stage 8 — What the trade does and the software lacks
 - Shortage and rot: correct a lot's count with a reason, with or without a claim against the store (Q-1).
 - Goods nobody collects: mark, close out, bill or write off the rent (X-2).
@@ -336,7 +349,7 @@ The three stores, taken from the research:
 | 4 Client terms, arhti, peshgi | Built 2026-11-20, local only (push blocked), **not merged** | `redesign/stage-4-client-terms` (on top of Stage 3) | see "Stage 4 as built"; advance at arrival moved to Stage 8 |
 | 5 Tax | Built 2026-11-21, local only (push blocked), **not merged** | `redesign/stage-5-tax` (on top of Stage 4) | see "Stage 5 as built" |
 | 6 Papers, numbers, words, language | Built 2026-11-22, local only (push blocked), **not merged** | `redesign/stage-6-papers` (on top of Stage 5) | see "Stage 6 as built"; Urdu covers two forms and is unchecked |
-| 7 Fields, approvals, roles | Not started | | |
+| 7 Fields, approvals, roles | Built 2026-11-22, local only (push blocked), **not merged** | `redesign/stage-7-fields` (on top of Stage 6) | see "Stage 7 as built" |
 | 8 Missing trade features | Not started | | waits partly on the questionnaire |
 | 9 Templates and import | Not started | | |
 | 10 Proof | Not started | | |

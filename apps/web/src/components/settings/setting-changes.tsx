@@ -30,6 +30,7 @@ const LABEL: Record<string, string> = {
   bill_farmer_lots_to_arhti: 'Arhtis pay for their farmers',
   tax_rules: 'Tax on bills',
   numbering: 'Document numbers',
+  field_rules: 'Form fields',
 };
 
 function show(value: unknown): string {
