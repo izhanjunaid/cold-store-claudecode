@@ -18,6 +18,7 @@ import { SettingChanges } from '@/components/settings/setting-changes';
 import { TaxRulesEditor } from '@/components/settings/tax-rules-editor';
 import { NumberingEditor, type Numbering } from '@/components/settings/numbering-editor';
 import { FieldRulesEditor } from '@/components/settings/field-rules-editor';
+import { StoreTemplates } from '@/components/settings/store-templates';
 
 import { PageSkeleton } from '@/components/page-skeleton';
 interface Commodity {
@@ -80,6 +81,7 @@ export default function SettingsPage() {
   const [effectiveFrom, setEffectiveFrom] = useState('');
   const [changeNote, setChangeNote] = useState('');
   const queryClient = useQueryClient();
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     Promise.all([
@@ -119,7 +121,8 @@ export default function SettingsPage() {
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'Load failed'))
       .finally(() => setLoading(false));
-  }, []);
+    // Reloaded after a template is applied, so Save cannot write the old values back over it.
+  }, [reloadKey]);
 
   async function save() {
     setSaving(true);
@@ -196,6 +199,8 @@ export default function SettingsPage() {
       />
 
       <div className="space-y-5">
+        <StoreTemplates onApplied={() => setReloadKey((k) => k + 1)} />
+
         <Card>
           <CardHeader><CardTitle className="text-sm">Facility Information</CardTitle></CardHeader>
           <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
