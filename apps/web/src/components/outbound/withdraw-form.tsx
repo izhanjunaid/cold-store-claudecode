@@ -20,6 +20,7 @@ import { TrucksInsideChips, useTrucksInside } from '@/components/gate/trucks-ins
 import { StatusBadge } from '@/components/ui/status-badge';
 import { PageSkeleton } from '@/components/page-skeleton';
 import { Units } from '@/lib/units';
+import { T } from '@/lib/words';
 
 interface Lot {
   id: string;
@@ -202,24 +203,24 @@ export function WithdrawForm({ lotId, variant = 'page', onCreated, onCancel, pla
       <Card className="bg-muted/30">
         <CardContent className="grid grid-cols-2 gap-3 pt-6 text-sm md:grid-cols-4">
           <div>
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">Lot</div>
+            <div className="text-xs uppercase tracking-wide text-muted-foreground"><T>Lot</T></div>
             <div className="font-mono font-medium">{lot.lot_number}</div>
           </div>
           <div>
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">Owner</div>
+            <div className="text-xs uppercase tracking-wide text-muted-foreground"><T>Owner</T></div>
             <div className="font-medium">{lot.owner_party_name ?? '—'}</div>
           </div>
           <div>
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">Commodity</div>
+            <div className="text-xs uppercase tracking-wide text-muted-foreground"><T>Commodity</T></div>
             <div>{lot.commodity_name ?? '—'}</div>
           </div>
           <div>
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">Current Balance</div>
+            <div className="text-xs uppercase tracking-wide text-muted-foreground"><T>Current Balance</T></div>
             <div className="font-medium text-primary-700">{lot.current_balance_bags.toLocaleString()} <Units of={lot.commodity_name} /></div>
           </div>
           {location && (
             <div className="col-span-full border-t pt-3">
-              <div className="mb-1 text-xs uppercase tracking-wide text-muted-foreground">Pick from</div>
+              <div className="mb-1 text-xs uppercase tracking-wide text-muted-foreground"><T>Pick from</T></div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-sm font-medium">{location.chamber_name ?? 'Room'}</span>
                 {location.placements.map((p) => (
@@ -257,7 +258,7 @@ export function WithdrawForm({ lotId, variant = 'page', onCreated, onCancel, pla
       <EntrySheet autoFocus={false}>
         <EntryGroup title="Withdrawal" columns={variant === 'sheet' ? 2 : 4}>
           <div className="col-span-full">
-            <Label className="mb-2 block">Withdrawal type</Label>
+            <Label className="mb-2 block"><T>Withdrawal type</T></Label>
             <div className="flex gap-2">
               {(['FULL', 'PARTIAL'] as const).map((t) => (
                 <Button
@@ -296,7 +297,7 @@ export function WithdrawForm({ lotId, variant = 'page', onCreated, onCancel, pla
           )}
 
           <div className="space-y-1.5">
-            <Label htmlFor="outbound_date">Outbound date <span className="text-destructive">*</span></Label>
+            <Label htmlFor="outbound_date"><T>Outbound date</T> <span className="text-destructive">*</span></Label>
             <Input
               id="outbound_date"
               type="date"
@@ -347,7 +348,7 @@ export function WithdrawForm({ lotId, variant = 'page', onCreated, onCancel, pla
             <p className="text-xs text-muted-foreground">The gate checks the truck by this plate.</p>
           </div>
           <div className="space-y-1.5">
-            <Label>Receiving party</Label>
+            <Label><T>Receiving party</T></Label>
             <PartyPicker
               clearable
               value={form.receiving_party_id}
@@ -358,7 +359,7 @@ export function WithdrawForm({ lotId, variant = 'page', onCreated, onCancel, pla
             />
           </div>
           <div className="space-y-1.5">
-            <Label>Notes</Label>
+            <Label><T>Notes</T></Label>
             <Textarea
               value={form.notes}
               onChange={(e) => setForm({ ...form, notes: e.target.value })}

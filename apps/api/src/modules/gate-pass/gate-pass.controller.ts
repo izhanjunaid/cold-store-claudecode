@@ -12,6 +12,7 @@ import { isBlindRole } from '../../common/blind-count';
 import { GatePassRepository } from './gate-pass.repository';
 import { GatePassService } from './gate-pass.service';
 import { renderGatePassReceipt } from '../pdf/pdf.service';
+import { storeContact } from '../pdf/store-contact';
 
 const IdParam = z.object({ id: z.string().uuid() });
 const FormatQuery = z.object({ format: z.enum(['json', 'pdf']).default('json') });
@@ -115,12 +116,13 @@ export async function gatePassRoutes(app: FastifyInstance) {
       if (format === 'pdf') {
         const facility = await app.prisma.facility.findUnique({
           where: { id: facilityId },
-          select: { name: true, city: true },
+          select: { name: true, city: true, address: true, phone: true, gstNumber: true },
         });
         if (!facility) throw Errors.GATE_PASS_NOT_FOUND();
         const buf = await renderGatePassReceipt({
           facilityName: facility.name,
           facilityCity: facility.city,
+          facilityContact: storeContact(facility),
           passNumber: pass.pass_number,
           direction: pass.direction,
           vehicleNumber: pass.vehicle_number,

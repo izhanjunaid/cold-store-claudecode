@@ -16,6 +16,7 @@ import { PageHeader } from '@/components/layout/page-header';
 import { SoftwareVersion } from '@/components/settings/software-version';
 import { SettingChanges } from '@/components/settings/setting-changes';
 import { TaxRulesEditor } from '@/components/settings/tax-rules-editor';
+import { NumberingEditor, type Numbering } from '@/components/settings/numbering-editor';
 
 import { PageSkeleton } from '@/components/page-skeleton';
 interface Commodity {
@@ -48,6 +49,11 @@ export default function SettingsPage() {
   const [weightThreshold, setWeightThreshold] = useState('5');
   // Tax on bills as named rules (docs/32 2.8). None = no tax.
   const [taxRules, setTaxRules] = useState<TaxRule[]>([]);
+  // The store's own document numbers (docs/32 2.9). Empty = the built-in numbering.
+  const [numbering, setNumbering] = useState<Numbering>({});
+  // Words on screen (docs/32 2.9): the store's default language and its own word for "Room".
+  const [language, setLanguageDefault] = useState<'en' | 'ur'>('en');
+  const [roomWord, setRoomWord] = useState('');
   const [numberFormat, setNumberFormat] = useState<'en-PK' | 'en-IN'>('en-PK');
   const [alertThresholds, setAlertThresholds] = useState<Record<string, number>>({});
   const [chamberWarningPct, setChamberWarningPct] = useState('90');
@@ -89,6 +95,9 @@ export default function SettingsPage() {
         setWeightThreshold(String(f.settings.weight_dispute_threshold_kg));
         // A store still on the old single rate shows it as its one rule.
         setTaxRules(taxRulesOf(f.settings));
+        setNumbering(f.settings.numbering ?? {});
+        setLanguageDefault(f.settings.language ?? 'en');
+        setRoomWord(f.settings.words?.['Room'] ?? '');
         setNumberFormat(f.settings.number_format);
         setAlertThresholds(f.settings.storage_alert_thresholds ?? {});
         setChamberWarningPct(String(f.settings.chamber_capacity_warning_pct ?? 90));
@@ -130,6 +139,10 @@ export default function SettingsPage() {
             weight_dispute_threshold_kg: Number(weightThreshold) || 0,
             storage_alert_thresholds: cleanedThresholds,
             tax_rules: taxRules.filter((r) => r.name.trim() !== ''),
+            language,
+            words: { ...(facility?.settings.words ?? {}), Room: roomWord.trim() },
+            // A paper with no code yet is left on the built-in numbering.
+            numbering: Object.fromEntries(Object.entries(numbering).filter(([, r]) => r && r.code)),
             // Kept in step for the previous version of the app, which reads only these two.
             gst_registered: taxRules.length > 0,
             number_format: numberFormat,
@@ -370,6 +383,33 @@ export default function SettingsPage() {
                 <span className="block text-xs text-muted-foreground">No bill at the sale. The buyer pays all the rent not yet billed when the goods leave.</span>
               </span>
             </label>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle className="text-sm">Words on screen</CardTitle></CardHeader>
+          <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <Field label="Language of the munshi's screens" hint="Arrival and withdrawal forms. Each person can also switch it for himself from the menu under his name.">
+              <select
+                value={language}
+                onChange={(e) => setLanguageDefault(e.target.value as 'en' | 'ur')}
+                className="flex h-8 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-sm"
+                aria-label="Language of the munshi's screens"
+              >
+                <option value="en">English</option>
+                <option value="ur">اردو (Urdu)</option>
+              </select>
+            </Field>
+            <Field label="Your word for a room" hint="Leave empty to keep “Room”. For example: Chamber, Hall.">
+              <Input value={roomWord} maxLength={60} onChange={(e) => setRoomWord(e.target.value)} placeholder="Room" />
+            </Field>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle className="text-sm">Document numbers</CardTitle></CardHeader>
+          <CardContent>
+            <NumberingEditor value={numbering} onChange={setNumbering} />
           </CardContent>
         </Card>
 

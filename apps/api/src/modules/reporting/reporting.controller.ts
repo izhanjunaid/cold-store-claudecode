@@ -19,6 +19,7 @@ import { PaymentRepository } from '../payment/payment.repository';
 import { JournalEntryService } from '../accounting/journal-entry.service';
 import { PeriodLockService } from '../accounting/period-lock.service';
 import { renderPartyStatement } from '../pdf/pdf.service';
+import { storeContact } from '../pdf/store-contact';
 import { resolveFacilitySettings } from '../facility/facility.service';
 import { AppError } from '../../common/errors';
 import { Errors } from '../../common/errors';
@@ -235,7 +236,7 @@ export async function reportingRoutes(app: FastifyInstance) {
 
       const facility = await app.prisma.facility.findFirst({
         where: { id: request.user!.facilityId },
-        select: { name: true, city: true, settings: true },
+        select: { name: true, city: true, settings: true, address: true, phone: true, gstNumber: true },
       });
       if (!facility) throw new AppError('FACILITY_NOT_FOUND', 'Facility does not exist', 404);
       const numberLocale = resolveFacilitySettings(facility.settings).number_format;
@@ -249,6 +250,7 @@ export async function reportingRoutes(app: FastifyInstance) {
       const pdf = await renderPartyStatement({
         facilityName: facility.name,
         facilityCity: facility.city,
+        facilityContact: storeContact(facility),
         partyName: party.name,
         partyNameUrdu: party.nameUrdu,
         partyType: party.partyType,

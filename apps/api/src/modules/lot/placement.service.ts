@@ -4,6 +4,7 @@ import type { PrismaClient, Prisma } from '@coldchain/db';
 import { businessDate } from '@coldchain/shared';
 import { Errors } from '../../common/errors';
 import { renderPlacementSlip } from '../pdf/pdf.service';
+import { storeContact } from '../pdf/store-contact';
 
 type Tx = Prisma.TransactionClient;
 
@@ -606,7 +607,7 @@ export class PlacementService {
     });
     const facility = await this.prisma.facility.findUnique({
       where: { id: facilityId },
-      select: { name: true, city: true },
+      select: { name: true, city: true, address: true, phone: true, gstNumber: true },
     });
 
     const sorted = (placements as PlacementRow[]).sort(
@@ -617,6 +618,7 @@ export class PlacementService {
     const pdf = await renderPlacementSlip({
       facilityName: facility?.name ?? 'ColdChain',
       facilityCity: facility?.city ?? '',
+      facilityContact: storeContact(facility),
       lotNumber: lot.lotNumber,
       ownerName: lot.ownerParty?.name ?? '',
       commodityName: lot.commodity?.name ?? '',

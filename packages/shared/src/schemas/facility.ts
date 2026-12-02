@@ -68,6 +68,25 @@ export const PayrollSettings = z.object({
 });
 export type PayrollSettingsType = z.infer<typeof PayrollSettings>;
 
+/**
+ * A store's own numbering for one paper (docs/32 section 2.9): its code, when the count
+ * starts again, and the number to begin at, so a store can carry on the series of its
+ * paper books. A paper with no entry keeps the built-in numbering.
+ */
+export const PaperNumbering = z.object({
+  /** Letters and digits only: it is the first part of every number. */
+  code: z.string().regex(/^[A-Z0-9]{1,6}$/, 'Use 1 to 6 capital letters or digits'),
+  /** When the count starts again at the first number. `none` = one unbroken series. */
+  period: z.enum(['daily', 'monthly', 'yearly', 'none']),
+  /** The first number of a series (or of each period). */
+  start: z.number().int().min(1).max(99_999_999).default(1),
+  /** Digits the number is padded to. */
+  width: z.number().int().min(1).max(8).default(4),
+});
+export type PaperNumbering = z.infer<typeof PaperNumbering>;
+export const NUMBERED_PAPERS = ['lot', 'dispatch_note', 'invoice', 'receipt'] as const;
+export type NumberedPaper = (typeof NUMBERED_PAPERS)[number];
+
 export const FacilitySettings = z.object({
   weight_dispute_threshold_kg: z.number().nonnegative(),
   storage_alert_thresholds: z.record(z.string().uuid(), z.number().int().positive()),
@@ -120,6 +139,17 @@ export const FacilitySettings = z.object({
   // Tax on bills as named rules (docs/32 2.8, ../tax.ts). Empty = no tax. When empty, the older
   // gst_registered / gst_default_rate pair above is still honoured for a store that has not moved.
   tax_rules: z.array(TaxRule).max(10),
+  // Own document numbers, per paper (docs/32 2.9). Empty = the built-in numbering for every paper.
+  // Words on screen (docs/32 2.9): the store's default language, and its own word for a thing
+  // ("Room" -> "Chamber"). Display only, so they carry no date.
+  language: z.enum(['en', 'ur']),
+  words: z.record(z.string().min(1).max(60), z.string().max(60)),
+  numbering: z.object({
+    lot: PaperNumbering.optional(),
+    dispatch_note: PaperNumbering.optional(),
+    invoice: PaperNumbering.optional(),
+    receipt: PaperNumbering.optional(),
+  }),
 });
 export type FacilitySettingsType = z.infer<typeof FacilitySettings>;
 
@@ -162,6 +192,9 @@ export const DEFAULT_FACILITY_SETTINGS: FacilitySettingsType = {
   peshgi_limit_per_unit_pkr: null,
   bill_farmer_lots_to_arhti: false,
   tax_rules: [],
+  numbering: {},
+  language: 'en',
+  words: {},
 };
 
 /** One saved change of one business setting and the day it takes effect (docs/32 section 2.2). */

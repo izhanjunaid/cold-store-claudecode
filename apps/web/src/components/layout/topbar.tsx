@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, KeyRound, LogOut, Search, UserCircle } from 'lucide-react';
+import { ChevronDown, KeyRound, Languages, LogOut, Search, UserCircle } from 'lucide-react';
 import { useAuthStore } from '@/stores/auth.store';
 import { apiClient } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Badge } from '@/components/ui/badge';
 import { useCommandPalette } from '@/components/layout/command-palette';
+import { setLanguage, useWords } from '@/lib/words';
 
 interface FacilityMe {
   id: string;
@@ -26,6 +27,7 @@ export function Topbar() {
   const router = useRouter();
   const { user, logout } = useAuthStore();
   const { open: openPalette } = useCommandPalette();
+  const { lang } = useWords();
 
   const { data: facility } = useQuery({
     queryKey: ['facility', 'me'],
@@ -89,6 +91,10 @@ export function Topbar() {
               <DropdownMenuItem onClick={() => router.push('/change-password')}>
                 <KeyRound className="mr-2 h-4 w-4" aria-hidden />
                 Change password
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setLanguage(lang === 'ur' ? 'en' : 'ur')}>
+                <Languages className="mr-2 h-4 w-4" aria-hidden />
+                {lang === 'ur' ? 'Show screens in English' : 'اردو میں دکھائیں (Urdu)'}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={handleLogout}>

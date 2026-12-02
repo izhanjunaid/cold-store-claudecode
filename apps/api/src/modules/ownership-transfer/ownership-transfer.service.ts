@@ -6,6 +6,7 @@ import { receivableParty } from '../party/receivable-party';
 import { OwnershipTransferRepository, LOT_INCLUDE_SHAPE_TRANSFER } from './ownership-transfer.repository';
 import { mirrorTransferPlacements } from '../lot/placement.service';
 import { renderTransferAcknowledgment } from '../pdf/pdf.service';
+import { storeContact } from '../pdf/store-contact';
 import type { TransferAcknowledgmentData } from '../pdf/pdf.service';
 import { resolveFacilitySettings } from '../facility/facility.service';
 import { buildOwnershipTransferAccruedInvoice, rentBilledPerUnit } from '../invoice/invoice.builder';
@@ -386,13 +387,14 @@ export class OwnershipTransferService {
 
     const facility = await this.prisma.facility.findUnique({
       where: { id: facilityId },
-      select: { name: true, city: true, settings: true },
+      select: { name: true, city: true, settings: true, address: true, phone: true, gstNumber: true },
     });
     const numberLocale = resolveFacilitySettings(facility?.settings ?? null).number_format;
 
     const data: TransferAcknowledgmentData = {
       facilityName: facility?.name ?? 'ColdChain',
       facilityCity: facility?.city ?? '',
+      facilityContact: storeContact(facility),
       parentLotNumber: transfer.lot.lotNumber,
       childLotNumber,
       fromPartyName: transfer.fromParty?.name ?? '',

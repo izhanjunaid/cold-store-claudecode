@@ -35,6 +35,8 @@ export interface StorageReceiptData {
   unitLabelUrdu?: string | null;
   // Facility
   facilityName: string;
+  /** Address, phone and tax number in one line (storeContact); absent = not printed. */
+  facilityContact?: string | null;
   facilityCity: string;
   // Lot
   lotNumber: string;
@@ -74,6 +76,8 @@ export interface TransferAcknowledgmentData {
   unitLabel?: string;
   unitLabelUrdu?: string | null;
   facilityName: string;
+  /** Address, phone and tax number in one line (storeContact); absent = not printed. */
+  facilityContact?: string | null;
   facilityCity: string;
   parentLotNumber: string;
   childLotNumber: string | null;
@@ -96,6 +100,8 @@ export interface DispatchNoteData {
   unitLabel?: string;
   unitLabelUrdu?: string | null;
   facilityName: string;
+  /** Address, phone and tax number in one line (storeContact); absent = not printed. */
+  facilityContact?: string | null;
   facilityCity: string;
   dispatchNoteNumber: string;
   lotNumber: string;
@@ -155,31 +161,72 @@ export function renderTransferAcknowledgmentHtml(
   return getTransferTemplate()({ ...data, numberLocale });
 }
 
+// ---------------------------------------------------------------------------
+// The print engine. Chromium is started once and kept; each paper opens a page
+// in it and closes the page. Starting it for every paper cost about two seconds
+// a print (docs/31 D-3), which the munshi waits through at the desk.
+// ---------------------------------------------------------------------------
+type PdfOptions = {
+  format: 'A4' | 'A5';
+  printBackground?: boolean;
+  landscape?: boolean;
+  margin?: { top: string; bottom: string; left: string; right: string };
+};
+type PrintBrowser = {
+  connected?: boolean;
+  isConnected?: () => boolean;
+  newPage: () => Promise<{
+    setContent: (html: string, o: { waitUntil: 'load' }) => Promise<unknown>;
+    pdf: (o: PdfOptions) => Promise<Uint8Array>;
+    close: () => Promise<void>;
+  }>;
+  close: () => Promise<void>;
+};
+let printBrowser: Promise<PrintBrowser> | null = null;
+
+async function sharedBrowser(): Promise<PrintBrowser> {
+  if (printBrowser) {
+    const live = await printBrowser.catch(() => null);
+    if (live && (live.connected ?? live.isConnected?.() ?? false)) return live;
+  }
+  // Lazy import, so tests that mock this module need no Chromium. A browser that
+  // died (or never started) is replaced on the next print.
+  printBrowser = import('puppeteer').then(
+    (puppeteer) =>
+      puppeteer.default.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] }) as unknown as PrintBrowser,
+  );
+  return printBrowser;
+}
+
+export { storeContact } from './store-contact';
+
+export async function htmlToPdf(html: string, options: PdfOptions): Promise<Buffer> {
+  const browser = await sharedBrowser();
+  const page = await browser.newPage();
+  try {
+    // The papers load nothing from the network (fonts and styles are inline), so the page is
+    // ready at 'load'. Waiting for the network to go idle only added half a second to every print.
+    await page.setContent(html, { waitUntil: 'load' });
+    return Buffer.from(await page.pdf(options));
+  } finally {
+    await page.close().catch(() => undefined);
+  }
+}
+
+/** Stop the print engine (server shutdown, tests). */
+export async function closePrintEngine(): Promise<void> {
+  const browser = await printBrowser?.catch(() => null);
+  printBrowser = null;
+  await browser?.close().catch(() => undefined);
+}
+
 export async function renderStorageReceipt(
   data: StorageReceiptData,
   numberLocale: PdfNumberLocale = DEFAULT_PDF_LOCALE,
 ): Promise<Buffer> {
   const html = renderStorageReceiptHtml(data, numberLocale);
 
-  // Lazy import puppeteer so tests that mock this module don't need Chromium
-  const puppeteer = await import('puppeteer');
-  const browser = await puppeteer.default.launch({
-    headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
-  });
-
-  try {
-    const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: 'networkidle0' });
-    const pdf = await page.pdf({
-      format: 'A5',
-      printBackground: true,
-      margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' },
-    });
-    return Buffer.from(pdf);
-  } finally {
-    await browser.close();
-  }
+  return htmlToPdf(html, { format: 'A5', printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' } });
 }
 
 export async function renderTransferAcknowledgment(
@@ -188,24 +235,7 @@ export async function renderTransferAcknowledgment(
 ): Promise<Buffer> {
   const html = renderTransferAcknowledgmentHtml(data, numberLocale);
 
-  const puppeteer = await import('puppeteer');
-  const browser = await puppeteer.default.launch({
-    headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
-  });
-
-  try {
-    const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: 'networkidle0' });
-    const pdf = await page.pdf({
-      format: 'A5',
-      printBackground: true,
-      margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' },
-    });
-    return Buffer.from(pdf);
-  } finally {
-    await browser.close();
-  }
+  return htmlToPdf(html, { format: 'A5', printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' } });
 }
 
 export function renderDispatchNoteHtml(data: DispatchNoteData): string {
@@ -215,28 +245,13 @@ export function renderDispatchNoteHtml(data: DispatchNoteData): string {
 export async function renderDispatchNote(data: DispatchNoteData): Promise<Buffer> {
   const html = renderDispatchNoteHtml(data);
 
-  const puppeteer = await import('puppeteer');
-  const browser = await puppeteer.default.launch({
-    headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
-  });
-
-  try {
-    const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: 'networkidle0' });
-    const pdf = await page.pdf({
-      format: 'A5',
-      printBackground: true,
-      margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' },
-    });
-    return Buffer.from(pdf);
-  } finally {
-    await browser.close();
-  }
+  return htmlToPdf(html, { format: 'A5', printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' } });
 }
 
 export interface InvoicePdfData {
   facilityName: string;
+  /** Address, phone and tax number in one line (storeContact); absent = not printed. */
+  facilityContact?: string | null;
   facilityCity: string;
   invoiceNumber: string;
   lotNumber: string;
@@ -289,28 +304,13 @@ export async function renderInvoice(
 ): Promise<Buffer> {
   const html = renderInvoiceHtml(data, numberLocale);
 
-  const puppeteer = await import('puppeteer');
-  const browser = await puppeteer.default.launch({
-    headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
-  });
-
-  try {
-    const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: 'networkidle0' });
-    const pdf = await page.pdf({
-      format: 'A5',
-      printBackground: true,
-      margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' },
-    });
-    return Buffer.from(pdf);
-  } finally {
-    await browser.close();
-  }
+  return htmlToPdf(html, { format: 'A5', printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' } });
 }
 
 export interface PartyStatementData {
   facilityName: string;
+  /** Address, phone and tax number in one line (storeContact); absent = not printed. */
+  facilityContact?: string | null;
   facilityCity: string;
   partyName: string;
   partyNameUrdu: string | null;
@@ -359,24 +359,7 @@ export async function renderPartyStatement(
 ): Promise<Buffer> {
   const html = renderPartyStatementHtml(data, numberLocale);
 
-  const puppeteer = await import('puppeteer');
-  const browser = await puppeteer.default.launch({
-    headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
-  });
-
-  try {
-    const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: 'networkidle0' });
-    const pdf = await page.pdf({
-      format: 'A5',
-      printBackground: true,
-      margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' },
-    });
-    return Buffer.from(pdf);
-  } finally {
-    await browser.close();
-  }
+  return htmlToPdf(html, { format: 'A5', printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' } });
 }
 
 // ============================================================================
@@ -384,30 +367,15 @@ export async function renderPartyStatement(
 // ============================================================================
 
 async function htmlToA5Pdf(html: string): Promise<Buffer> {
-  const puppeteer = await import('puppeteer');
-  const browser = await puppeteer.default.launch({
-    headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
-  });
-
-  try {
-    const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: 'networkidle0' });
-    const pdf = await page.pdf({
-      format: 'A5',
-      printBackground: true,
-      margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' },
-    });
-    return Buffer.from(pdf);
-  } finally {
-    await browser.close();
-  }
+  return htmlToPdf(html, { format: 'A5', printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' } });
 }
 
 export interface SalarySlipData {
   /** A DRAFT or REVERSED run's slip is watermarked: it is not a record of pay. */
   status: 'DRAFT' | 'FINALIZED' | 'PAID' | 'REVERSED';
   facilityName: string;
+  /** Address, phone and tax number in one line (storeContact); absent = not printed. */
+  facilityContact?: string | null;
   runNumber: string;
   payrollPeriod: string;
   employeeName: string;
@@ -448,6 +416,8 @@ export async function renderSalarySlip(
 
 export interface LoanAcknowledgmentData {
   facilityName: string;
+  /** Address, phone and tax number in one line (storeContact); absent = not printed. */
+  facilityContact?: string | null;
   facilityCity: string;
   loanNumber: string;
   partyName: string;
@@ -485,6 +455,8 @@ export async function renderLoanAcknowledgment(
 
 export interface GatePassReceiptData {
   facilityName: string;
+  /** Address, phone and tax number in one line (storeContact); absent = not printed. */
+  facilityContact?: string | null;
   facilityCity: string;
   passNumber: string;
   direction: 'INWARD' | 'OUTWARD';
@@ -541,6 +513,8 @@ export async function renderGatePassReceipt(data: GatePassReceiptData): Promise<
 /** The driver's load slip for a truck (fast-dispatch C2): lots, bills, receipts and credit. Never the guard's. */
 export interface LoadSlipData {
   facilityName: string;
+  /** Address, phone and tax number in one line (storeContact); absent = not printed. */
+  facilityContact?: string | null;
   facilityCity: string;
   passNumber: string;
   vehicleNumber: string;
@@ -592,6 +566,8 @@ export interface PlacementSlipData {
   unitLabel?: string;
   unitLabelUrdu?: string | null;
   facilityName: string;
+  /** Address, phone and tax number in one line (storeContact); absent = not printed. */
+  facilityContact?: string | null;
   facilityCity: string;
   lotNumber: string;
   ownerName: string;
@@ -626,6 +602,8 @@ export async function renderPlacementSlip(data: PlacementSlipData): Promise<Buff
 
 export interface RackLabelsData {
   facilityName: string;
+  /** Address, phone and tax number in one line (storeContact); absent = not printed. */
+  facilityContact?: string | null;
   roomName: string;
   racks: { name: string; maxCapacityBags: number }[];
 }
@@ -648,22 +626,5 @@ export function renderRackLabelsHtml(data: RackLabelsData): string {
 export async function renderRackLabels(data: RackLabelsData): Promise<Buffer> {
   const html = renderRackLabelsHtml(data);
 
-  const puppeteer = await import('puppeteer');
-  const browser = await puppeteer.default.launch({
-    headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
-  });
-
-  try {
-    const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: 'networkidle0' });
-    const pdf = await page.pdf({
-      format: 'A4',
-      printBackground: true,
-      margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' },
-    });
-    return Buffer.from(pdf);
-  } finally {
-    await browser.close();
-  }
+  return htmlToPdf(html, { format: 'A4', printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' } });
 }

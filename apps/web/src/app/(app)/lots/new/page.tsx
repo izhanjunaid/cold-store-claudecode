@@ -42,6 +42,7 @@ import {
   type AllocationRow,
 } from '@/components/rack-allocation-editor';
 import { useUnits } from '@/lib/units';
+import { useWords } from '@/lib/words';
 
 const lotSchema = z
   .object({
@@ -159,6 +160,7 @@ export default function LotCreatePage() {
   const qty = parseInt(qtyStr) || 0;
   // The unit of the goods chosen: bags for potatoes, crates for apples.
   const unit = useUnits().of(commodityId);
+  const { t } = useWords();
   const bothWeights = declared > 0 && accepted > 0;
   const variancePct = bothWeights ? (Math.abs(accepted - declared) / declared) * 100 : 0;
   const varianceKg = bothWeights ? Math.abs(accepted - declared) : 0;
@@ -274,7 +276,7 @@ export default function LotCreatePage() {
 
   return (
     <div>
-      <PageHeader title="New Inbound Lot" description="Record produce intake and create a storage lot" />
+      <PageHeader title={t('New Inbound Lot')} description="Record produce intake and create a storage lot" />
 
       <Form {...form}>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -285,12 +287,12 @@ export default function LotCreatePage() {
           )}
 
           <EntrySheet key={formGeneration}>
-            <EntryGroup title="Consignment" columns={6}>
+            <EntryGroup title={t('Consignment')} columns={6}>
               {/* A lot is stored for, and billed to, customers; the API refuses a supplier. */}
               <PartyField
                 control={control}
                 name="owner_party_id"
-                label="Owner party"
+                label={t('Owner party')}
                 required
                 kind="customer"
                 placeholder="Select party…"
@@ -299,7 +301,7 @@ export default function LotCreatePage() {
               <CheckboxField
                 control={control}
                 name="billing_override"
-                label="Bill a different party"
+                label={t('Bill a different party')}
                 description="By default the owner is billed"
                 className="xl:col-span-2"
               />
@@ -307,7 +309,7 @@ export default function LotCreatePage() {
                 <PartyField
                   control={control}
                   name="billing_party_id"
-                  label="Billing party"
+                  label={t('Billing party')}
                   required
                   kind="customer"
                   placeholder="Select billing party…"
@@ -316,11 +318,11 @@ export default function LotCreatePage() {
               )}
             </EntryGroup>
 
-            <EntryGroup title="Goods" columns={4}>
+            <EntryGroup title={t('Goods')} columns={4}>
               <ComboboxField
                 control={control}
                 name="commodity_id"
-                label="Commodity"
+                label={t('Commodity')}
                 required
                 placeholder="Select commodity…"
                 searchPlaceholder="Search commodities…"
@@ -335,14 +337,14 @@ export default function LotCreatePage() {
               <SelectField
                 control={control}
                 name="variety_id"
-                label="Variety"
+                label={t('Variety')}
                 placeholder="None"
                 options={filteredVarieties.map((v) => ({ value: v.id, label: v.name }))}
               />
               <SelectField
                 control={control}
                 name="quality_grade_inbound"
-                label="Quality grade"
+                label={t('Quality grade')}
                 placeholder="Not graded"
                 options={[
                   { value: 'A', label: 'Grade A' },
@@ -353,7 +355,7 @@ export default function LotCreatePage() {
               <TextField
                 control={control}
                 name="marka"
-                label="Marka / brand mark"
+                label={t('Marka / brand mark')}
                 placeholder="e.g. ABC Farms"
                 maxLength={100}
               />
@@ -363,7 +365,7 @@ export default function LotCreatePage() {
               <NumberField
                 control={control}
                 name="quantity_bags"
-                label="Quantity"
+                label={t('Quantity')}
                 required
                 min={1}
                 suffix={unit.many}
@@ -374,7 +376,7 @@ export default function LotCreatePage() {
                   <NumberField
                     control={control}
                     name="declared_weight_kg"
-                    label="Declared weight"
+                    label={t('Declared weight')}
                     min={0}
                     step="0.01"
                     suffix="kg"
@@ -383,7 +385,7 @@ export default function LotCreatePage() {
                   <NumberField
                     control={control}
                     name="accepted_weight_kg"
-                    label="Accepted weight"
+                    label={t('Accepted weight')}
                     min={0.01}
                     step="0.01"
                     suffix="kg"
@@ -395,7 +397,7 @@ export default function LotCreatePage() {
                 <TextareaField
                   control={control}
                   name="weight_dispute_note"
-                  label="Dispute note"
+                  label={t('Dispute note')}
                   required
                   rows={2}
                   placeholder="Explain the weight variance…"
@@ -405,11 +407,11 @@ export default function LotCreatePage() {
               )}
             </EntryGroup>
 
-            <EntryGroup title="Storage & Logistics" columns={6}>
+            <EntryGroup title={t('Storage & Logistics')} columns={6}>
               <ComboboxField
                 control={control}
                 name="chamber_id"
-                label="Room"
+                label={t('Room')}
                 required
                 placeholder="Select room…"
                 searchPlaceholder="Search rooms…"
@@ -424,7 +426,7 @@ export default function LotCreatePage() {
               <ComboboxField
                 control={control}
                 name="rate_plan_id"
-                label="Rate plan"
+                label={t('Rate plan')}
                 required
                 placeholder="Select rate plan…"
                 searchPlaceholder="Search rate plans…"
@@ -438,7 +440,7 @@ export default function LotCreatePage() {
               <SelectField
                 control={control}
                 name="book_type"
-                label="Book type"
+                label={t('Book type')}
                 options={[
                   { value: 'PACCI', label: 'Pacci (Official)' },
                   // Putting a lot on the informal book is the owner's call
@@ -450,7 +452,7 @@ export default function LotCreatePage() {
               <MaskedField
                 control={control}
                 name="vehicle_number"
-                label="Vehicle number"
+                label={t('Vehicle number')}
                 mask="vehicle"
                 className="xl:col-span-2"
               >
@@ -461,12 +463,12 @@ export default function LotCreatePage() {
                   onPick={(plate) => setValue('vehicle_number', MASKS.vehicle(plate), { shouldDirty: true })}
                 />
               </MaskedField>
-              <DateField control={control} name="inbound_date" label="Inbound date" className="xl:col-span-2" />
-              <TextareaField control={control} name="notes" label="Notes" rows={1} className="xl:col-span-2" />
+              <DateField control={control} name="inbound_date" label={t('Inbound date')} className="xl:col-span-2" />
+              <TextareaField control={control} name="notes" label={t('Notes')} rows={1} className="xl:col-span-2" />
             </EntryGroup>
 
             {chamberId && racks.length > 0 && (
-              <EntryGroup title="Rack Placement (optional)" columns={2}>
+              <EntryGroup title={t('Rack Placement (optional)')} columns={2}>
                 <div className="col-span-full space-y-2">
                   <p className="text-xs text-muted-foreground">
                     Record which racks the bags are stacked on — or leave it and assign later from the lot page.
