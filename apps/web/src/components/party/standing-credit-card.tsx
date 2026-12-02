@@ -46,7 +46,7 @@ export function StandingCreditCard({
   return (
     <Card className="mb-4">
       <CardHeader className="flex-row items-center justify-between space-y-0">
-        <CardTitle className="text-sm">Standing credit</CardTitle>
+        <CardTitle className="text-sm">Khata (running account)</CardTitle>
         {canManage && (
           <div className="flex gap-2">
             {data?.id && (
@@ -55,7 +55,7 @@ export function StandingCreditCard({
               </Button>
             )}
             <Button size="sm" onClick={() => setGrantOpen(true)} disabled={isLoading || isError}>
-              {data?.id ? 'Change' : 'Approve credit'}
+              {data?.id ? 'Change' : 'Open a khata'}
             </Button>
           </div>
         )}
@@ -84,7 +84,7 @@ export function StandingCreditCard({
               </p>
             )}
             <p className="text-xs text-muted-foreground">
-              A truck of this party billed on credit can leave the gate without a manager while it holds.
+              This client settles later. His goods can leave on credit, up to this limit, without a manager at the gate.
             </p>
           </div>
         ) : (
@@ -96,7 +96,7 @@ export function StandingCreditCard({
               )}
             </div>
             <p className="text-xs text-muted-foreground">
-              A truck billed on credit waits for a manager at the gate.
+              This client pays before his goods leave. A truck billed on credit waits for a manager at the gate.
             </p>
           </div>
         )}

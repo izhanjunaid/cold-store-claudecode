@@ -213,6 +213,21 @@ Migration: every existing client becomes "pays before goods leave"; a live stand
 
 Clients will notice: a warning on the desk when goods secured by unpaid peshgi are withdrawn.
 
+**Stage 4 as built (2026-11-20, branch `redesign/stage-4-client-terms`, on top of Stage 3).**
+
+- **Peshgi against stock** (migration 0053). A peshgi can name the lots it is given against. One that names no lot is held against all the client's goods; every existing peshgi is read this way.
+- **The store's rule when such goods are booked to leave** (Settings): let them leave and say nothing; warn the desk (the default); or a manager must book it. The withdrawal form shows the warning. It never shows the amount, because the munshi may not see what a client owes.
+- **A limit per unit** (Settings, optional): the most the store lends against one unit of the goods a peshgi names.
+- **Arhti pays** (Settings, off by default): a lot of a farmer who has an arhti is billed to that arhti unless the arrival form names someone else. The arhti's statement then carries the bills of all his farmers.
+- **Khata**: the existing standing credit on the client page already is khata terms (a limit, an end date, settled later, goods leave without a manager). It is now named "Khata (running account)" and worded that way. No client data changed.
+
+Not done in this stage, with the reason:
+- **Advance rent at arrival.** Tying an advance to a lot and applying it by itself changes what the dispatch checkout collects, and that checkout has its own money rules that must be reworked with care. The owner's own store does not take advances. It is held until the questionnaire shows a store that does, and is listed under Stage 8.
+- **A "pays before goods leave / khata" field on the client form.** Not needed: a client with no khata already pays before his goods leave.
+- **The gate guard is not told about peshgi.** The guard counts blind and checks payment of the bills on the truck; the desk is where the warning belongs.
+
+Tests: `secured-stock.integration.test.ts` (lots named, the limit, the three leave rules, no amount shown, arhti billing on and off). Screen tests updated for the khata wording. Checked: API integration 1,095 passed (4 skipped), API unit 308, web 537, `pnpm build` green.
+
 ### Stage 5 — Tax (2.8)
 Dated tax rules; per-line tax; client tax numbers on screens and on the bill; price-including-tax option.
 
@@ -284,8 +299,8 @@ The three stores, taken from the research:
 | 0 Stop the losses | Done, merged 2026-11-17 (PR #53) | `redesign/stage-0-stop-losses` | see "Stage 0 as built"; general-ledger paging moved to Stage 10 |
 | 1 Dated settings | Built 2026-11-17, PR #54 open, CI green, **not merged** | `redesign/stage-1-dated-settings` (on top of Stage 0) | see "Stage 1 as built" |
 | 2 Goods and units | Built 2026-11-18, PR #55 open, **not merged** | `redesign/stage-2-goods-units` (on top of Stage 1) | see "Stage 2 as built" |
-| 3 Rent | Built 2026-11-19, **not merged** | `redesign/stage-3-rent` (on top of Stage 2) | see "Stage 3 as built" |
-| 4 Client terms, arhti, peshgi | Not started | | |
+| 3 Rent | Built 2026-11-19, PR #56 open, **not merged** | `redesign/stage-3-rent` (on top of Stage 2) | see "Stage 3 as built" |
+| 4 Client terms, arhti, peshgi | Built 2026-11-20, **not merged** | `redesign/stage-4-client-terms` (on top of Stage 3) | see "Stage 4 as built"; advance at arrival moved to Stage 8 |
 | 5 Tax | Not started | | |
 | 6 Papers, numbers, words, language | Not started | | |
 | 7 Fields, approvals, roles | Not started | | |

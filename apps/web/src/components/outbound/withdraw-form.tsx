@@ -31,6 +31,9 @@ interface Lot {
   billing_party_name: string | null;
   commodity_name: string | null;
   current_balance_bags: number;
+  /** These goods secure an unpaid peshgi (docs/32 2.7). */
+  secured_peshgi_unpaid?: boolean;
+  peshgi_leave_rule?: 'ALLOW' | 'WARN' | 'MANAGER';
 }
 interface BillingPartyCredit {
   credit_limit_pkr: number | null;
@@ -184,6 +187,15 @@ export function WithdrawForm({ lotId, variant = 'page', onCreated, onCancel, pla
       {billingCredit?.over_credit_limit && (
         <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
           {lot.billing_party_name ?? 'Billing party'} is over credit limit. This does not block withdrawal.
+        </div>
+      )}
+
+      {lot.secured_peshgi_unpaid && (
+        <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          These goods secure an unpaid peshgi (advance).{' '}
+          {lot.peshgi_leave_rule === 'MANAGER'
+            ? 'Only a manager can book them out.'
+            : 'Check with the office before they leave.'}
         </div>
       )}
 

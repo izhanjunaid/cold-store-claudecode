@@ -1,3 +1,4 @@
+import { unpaidPeshgiOnLot } from '../peshgi/secured-stock';
 import { lotUnit } from '../../common/lot-unit';
 import type { PrismaClient, Prisma } from '@coldchain/db';
 import { Errors } from '../../common/errors';
@@ -102,9 +103,10 @@ export class OutboundService {
           status: string;
           current_balance_bags: number;
           owner_party_id: string;
+          billing_party_id: string;
         }[]
       >(
-        `SELECT id, status, current_balance_bags, owner_party_id FROM lots WHERE id = $1::uuid AND facility_id = $2::uuid FOR UPDATE`,
+        `SELECT id, status, current_balance_bags, owner_party_id, billing_party_id FROM lots WHERE id = $1::uuid AND facility_id = $2::uuid FOR UPDATE`,
         params.lotId,
         params.facilityId,
       );
@@ -149,6 +151,23 @@ export class OutboundService {
         if (!params.thirdPartyRelease) throw Errors.OUTBOUND_OWNER_MISMATCH();
         if (!roleAtLeast(params.userRole, 'MANAGER')) {
           throw Errors.OUTBOUND_THIRD_PARTY_REQUIRES_MANAGER();
+        }
+      }
+
+      // Goods that secure an unpaid peshgi (docs/32 2.7): where the store asks for a
+      // manager, only a manager books them out. The warning itself is shown on the lot
+      // before booking (lots.secured_peshgi_unpaid), so nothing is said here under WARN.
+      if (!roleAtLeast(params.userRole, 'MANAGER')) {
+        const rule = (await settingsOn(tx, params.facilityId)).peshgi_leave_rule;
+        if (
+          rule === 'MANAGER' &&
+          (await unpaidPeshgiOnLot(tx, params.facilityId, {
+            id: lot.id,
+            ownerPartyId: lot.owner_party_id,
+            billingPartyId: lot.billing_party_id,
+          })) > 0
+        ) {
+          throw Errors.PESHGI_NEEDS_MANAGER();
         }
       }
 

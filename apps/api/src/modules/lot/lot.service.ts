@@ -1,3 +1,4 @@
+import { unpaidPeshgiOnLot } from '../peshgi/secured-stock';
 import { lotUnit } from '../../common/lot-unit';
 import { roomLoads, spaceTaken } from '../../common/room-load';
 import type { PrismaClient, Prisma } from '@coldchain/db';
@@ -175,7 +176,16 @@ export class LotService {
   async getById(facilityId: string, id: string) {
     const lot = await this.repo.findById(facilityId, id);
     if (!lot) throw Errors.LOT_NOT_FOUND();
-    return toResponse(lot as unknown as LotRecord);
+    const record = lot as unknown as LotRecord;
+    // Peshgi against stock (docs/32 2.7): the desk is told that these goods secure an
+    // unpaid peshgi before it books them out. A flag only: the amount is billing data,
+    // and this endpoint is read by roles that may not see it.
+    const rule = (await settingsOn(this.prisma, facilityId)).peshgi_leave_rule;
+    const secured =
+      rule !== 'ALLOW' &&
+      record.status === 'ACTIVE' &&
+      (await unpaidPeshgiOnLot(this.prisma, facilityId, record)) > 0;
+    return { ...toResponse(record), secured_peshgi_unpaid: secured, peshgi_leave_rule: rule };
   }
 
   async getOwnershipHistory(facilityId: string, id: string) {
@@ -214,8 +224,13 @@ export class LotService {
     // Storage is billed to the lot's parties, so they are customers (docs/25 R-01).
     receivableParty(owner, 'owner_party_id');
 
-    // 2. Billing party (defaults to owner)
-    const billingPartyId = input.billingPartyId ?? input.ownerPartyId;
+    // 2. Billing party. Named on the form, it is that party. Otherwise it is the owner,
+    // or, where the store's arhtis pay for their farmers, the owner's arhti (docs/32 2.7).
+    const arhtiPays =
+      !input.billingPartyId &&
+      owner.parentArhtiId != null &&
+      (await settingsOn(this.prisma, input.facilityId)).bill_farmer_lots_to_arhti;
+    const billingPartyId = input.billingPartyId ?? (arhtiPays ? owner.parentArhtiId! : input.ownerPartyId);
     if (billingPartyId !== input.ownerPartyId) {
       const billing = await this.prisma.party.findFirst({
         where: { id: billingPartyId, facilityId: input.facilityId },
@@ -270,7 +285,7 @@ export class LotService {
       throw Errors.VALIDATION_ERROR('Rate plan is inactive', 'rate_plan_id');
     }
     // A rate agreed with one client prices only the lots he owns or is billed for (docs/32 2.5).
-    if (ratePlan.partyId && ratePlan.partyId !== input.ownerPartyId && ratePlan.partyId !== input.billingPartyId) {
+    if (ratePlan.partyId && ratePlan.partyId !== input.ownerPartyId && ratePlan.partyId !== billingPartyId) {
       throw Errors.VALIDATION_ERROR('This rate plan belongs to another client', 'rate_plan_id');
     }
     if (ratePlan.commodityId && ratePlan.commodityId !== input.commodityId) {

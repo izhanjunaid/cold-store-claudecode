@@ -58,6 +58,9 @@ export const LotResponse = z.object({
   owner_party_name: z.string().nullable(),
   billing_party_id: z.string().uuid(),
   billing_party_name: z.string().nullable(),
+  /** These goods secure an unpaid peshgi (a flag only; the amount is billing data). On the lot page only. */
+  secured_peshgi_unpaid: z.boolean().optional(),
+  peshgi_leave_rule: z.enum(['ALLOW', 'WARN', 'MANAGER']).optional(),
   commodity_id: z.string().uuid(),
   commodity_name: z.string().nullable(),
   variety_id: z.string().uuid().nullable(),

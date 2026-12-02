@@ -1,5 +1,7 @@
 'use client';
 
+import { SecuredLotsPicker } from '@/components/party/secured-lots-picker';
+
 import { localIsoDate } from '@coldchain/shared';
 import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -37,6 +39,7 @@ export default function IssuePeshgiPage() {
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'BANK_TRANSFER'>('CASH');
   const [issueDate, setIssueDate] = useState(() => localIsoDate());
   const [notes, setNotes] = useState('');
+  const [lotIds, setLotIds] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<LoanCreated | null>(null);
@@ -66,6 +69,7 @@ export default function IssuePeshgiPage() {
           principal_pkr: principalNum,
           payment_method: paymentMethod,
           ...(notes.trim() ? { notes: notes.trim() } : {}),
+          ...(lotIds.length ? { lot_ids: lotIds } : {}),
         },
       });
       setCreated(data);
@@ -146,6 +150,7 @@ export default function IssuePeshgiPage() {
                 ))}
               </div>
             </div>
+            <SecuredLotsPicker partyId={partyId} value={lotIds} onChange={setLotIds} />
             <div className="space-y-1">
               <Label>Notes</Label>
               <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={1} />

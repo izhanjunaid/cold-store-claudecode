@@ -59,6 +59,10 @@ export default function SettingsPage() {
   const [dispatchSoloMode, setDispatchSoloMode] = useState(false);
   // Rent when goods change owner inside the store (docs/32 2.6).
   const [transferRentRule, setTransferRentRule] = useState<'SELLER_BILLED' | 'BUYER_TAKES_OVER'>('SELLER_BILLED');
+  // Peshgi against stock, and arhti billing (docs/32 2.7).
+  const [peshgiLeaveRule, setPeshgiLeaveRule] = useState<'ALLOW' | 'WARN' | 'MANAGER'>('WARN');
+  const [peshgiLimit, setPeshgiLimit] = useState('');
+  const [arhtiPays, setArhtiPays] = useState(false);
   // "We weigh produce": stored inverted, as hide_weights (docs/27).
   const [weighsProduce, setWeighsProduce] = useState(true);
   // "Book only trucks inside the gate" (docs/28 D2).
@@ -94,6 +98,9 @@ export default function SettingsPage() {
         setCashTrackingFrom(f.settings.cash_tracking_from ?? null);
         setDispatchSoloMode(f.settings.dispatch_solo_mode ?? false);
         setTransferRentRule(f.settings.transfer_rent_rule ?? 'SELLER_BILLED');
+        setPeshgiLeaveRule(f.settings.peshgi_leave_rule ?? 'WARN');
+        setPeshgiLimit(f.settings.peshgi_limit_per_unit_pkr == null ? '' : String(f.settings.peshgi_limit_per_unit_pkr));
+        setArhtiPays(f.settings.bill_farmer_lots_to_arhti ?? false);
         setWeighsProduce(f.settings.hide_weights !== true);
         setBookOnlyTrucksInside(f.settings.book_only_trucks_inside ?? false);
       })
@@ -134,6 +141,9 @@ export default function SettingsPage() {
             cash_tracking_from: cashTrackingFrom,
             dispatch_solo_mode: dispatchSoloMode,
             transfer_rent_rule: transferRentRule,
+            peshgi_leave_rule: peshgiLeaveRule,
+            peshgi_limit_per_unit_pkr: Number(peshgiLimit) > 0 ? Number(peshgiLimit) : null,
+            bill_farmer_lots_to_arhti: arhtiPays,
             hide_weights: !weighsProduce,
             book_only_trucks_inside: bookOnlyTrucksInside,
           },
@@ -360,6 +370,37 @@ export default function SettingsPage() {
               <span>
                 <span className="font-medium">The buyer takes over the rent</span>
                 <span className="block text-xs text-muted-foreground">No bill at the sale. The buyer pays all the rent not yet billed when the goods leave.</span>
+              </span>
+            </label>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle className="text-sm">Peshgi (advance) and arhtis</CardTitle></CardHeader>
+          <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <Field label="When goods that secure an unpaid peshgi are booked to leave" hint="The desk sees a warning on the lot. With “a manager must book it”, the munshi is refused.">
+              <select
+                value={peshgiLeaveRule}
+                onChange={(e) => setPeshgiLeaveRule(e.target.value as 'ALLOW' | 'WARN' | 'MANAGER')}
+                className="flex h-8 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-sm"
+                aria-label="When goods that secure an unpaid peshgi are booked to leave"
+              >
+                <option value="ALLOW">Let them leave, say nothing</option>
+                <option value="WARN">Warn the desk</option>
+                <option value="MANAGER">A manager must book it</option>
+              </select>
+            </Field>
+            <Field label="Most peshgi per unit of goods (PKR)" hint="Leave empty for no limit. Applies when a peshgi names the lots it is given against.">
+              <Input type="number" min={0} value={peshgiLimit} onChange={(e) => setPeshgiLimit(e.target.value)} className="tabular-nums" />
+            </Field>
+            <label className="flex items-start gap-2.5 text-sm md:col-span-2">
+              <Checkbox className="mt-0.5" checked={arhtiPays} onCheckedChange={(c) => setArhtiPays(c === true)} />
+              <span>
+                Arhtis pay for their farmers
+                <span className="block text-xs text-muted-foreground">
+                  A lot of a farmer who has an arhti is billed to that arhti, unless the arrival form names someone else.
+                  The arhti&apos;s statement then shows the bills of all his farmers.
+                </span>
               </span>
             </label>
           </CardContent>

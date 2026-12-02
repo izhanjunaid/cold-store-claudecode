@@ -286,6 +286,9 @@ export const Errors = {
       'The voucher creator cannot approve their own voucher',
       422,
     ),
+  // No amount in the words: the munshi who meets this may not see what a client owes.
+  PESHGI_NEEDS_MANAGER: () =>
+    new AppError('PESHGI_NEEDS_MANAGER', 'These goods secure an unpaid peshgi. A manager must book this withdrawal.', 403),
   PESHGI_NOT_FOUND: () => new AppError('PESHGI_NOT_FOUND', 'Peshgi loan does not exist', 404),
   PESHGI_OVER_REPAYMENT: () =>
     new AppError('PESHGI_OVER_REPAYMENT', 'Repayment amount exceeds outstanding loan balance', 422),

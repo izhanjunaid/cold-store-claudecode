@@ -107,6 +107,15 @@ export const FacilitySettings = z.object({
   // bill for the rent up to that day and the buyer's rent starts then. BUYER_TAKES_OVER: no bill
   // is made; the buyer pays all the rent not yet billed when the goods leave.
   transfer_rent_rule: z.enum(['SELLER_BILLED', 'BUYER_TAKES_OVER']),
+  // Peshgi against stock (docs/32 2.7). What happens when goods that secure an unpaid peshgi
+  // are booked to leave: ALLOW (say nothing), WARN (the desk is told), MANAGER (only a manager
+  // may book it).
+  peshgi_leave_rule: z.enum(['ALLOW', 'WARN', 'MANAGER']),
+  // The most that may be lent against one unit of goods; null = no limit.
+  peshgi_limit_per_unit_pkr: z.number().positive().nullable(),
+  // Arhti pays (docs/32 2.7): a lot of a farmer who has an arhti is billed to that arhti unless
+  // the arrival form names someone else. The arhti's statement then carries all his farmers' bills.
+  bill_farmer_lots_to_arhti: z.boolean(),
 });
 export type FacilitySettingsType = z.infer<typeof FacilitySettings>;
 
@@ -144,6 +153,9 @@ export const DEFAULT_FACILITY_SETTINGS: FacilitySettingsType = {
   hide_weights: false,
   book_only_trucks_inside: false,
   transfer_rent_rule: 'SELLER_BILLED',
+  peshgi_leave_rule: 'WARN',
+  peshgi_limit_per_unit_pkr: null,
+  bill_farmer_lots_to_arhti: false,
 };
 
 /** One saved change of one business setting and the day it takes effect (docs/32 section 2.2). */

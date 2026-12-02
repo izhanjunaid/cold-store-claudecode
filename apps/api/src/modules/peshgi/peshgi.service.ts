@@ -1,3 +1,4 @@
+import { settingsOn } from '../facility/settings-store';
 import type { PrismaClient, Prisma } from '@coldchain/db';
 import type {
   IssuePeshgiRequestType,
@@ -31,6 +32,36 @@ export class PeshgiService {
       receivableParty(party);
 
       const issueDate = new Date(body.issue_date);
+
+      // The lots that secure it must be goods of this client still in the rooms.
+      const lotIds = [...new Set(body.lot_ids ?? [])];
+      const lots = lotIds.length
+        ? await tx.lot.findMany({
+            where: { facilityId, id: { in: lotIds }, status: 'ACTIVE', OR: [{ ownerPartyId: party.id }, { billingPartyId: party.id }] },
+            select: { id: true, currentBalanceBags: true },
+          })
+        : [];
+      if (lots.length !== lotIds.length) {
+        throw Errors.VALIDATION_ERROR("A peshgi can be secured only on this client's own lots that are still in storage", 'lot_ids');
+      }
+      // The most the store lends against one unit (docs/32 2.7): what is already lent on
+      // these lots plus this loan may not pass limit x units.
+      const limit = (await settingsOn(tx, facilityId, issueDate)).peshgi_limit_per_unit_pkr;
+      if (limit != null && lots.length > 0) {
+        const units = lots.reduce((n, l) => n + l.currentBalanceBags, 0);
+        const already = await tx.partyLoan.aggregate({
+          where: { facilityId, status: 'ACTIVE', securedLots: { some: { lotId: { in: lotIds } } } },
+          _sum: { balanceOutstandingPkr: true },
+        });
+        const total = Number(already._sum.balanceOutstandingPkr ?? 0) + body.principal_pkr;
+        if (total > limit * units + 0.005) {
+          throw Errors.VALIDATION_ERROR(
+            `This is more than the store lends against these goods (Rs ${limit} per unit on ${units} units)`,
+            'principal_pkr',
+          );
+        }
+      }
+
       const loanNumber = await generatePeshgiNumber(tx, facilityId, issueDate);
       const bookType = body.book_type ?? 'PACCI';
       const sourceAccount =
@@ -50,6 +81,7 @@ export class PeshgiService {
           sourceAssetAccountCode: sourceAccount,
           notes: body.notes ?? null,
           createdBy: userId,
+          securedLots: { create: lotIds.map((lotId) => ({ lotId })) },
         },
       });
 
