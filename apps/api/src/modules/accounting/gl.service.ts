@@ -43,26 +43,68 @@ export class GlService {
     }
     const opening = signedBalance(openingSums, account.normalBalance);
 
+    const from = query.date_from ? fromIsoDate(query.date_from) : undefined;
+    const to = query.date_to ? fromIsoDate(query.date_to) : undefined;
+    const where = {
+      ...postedLinesWhere({ facilityId, book, from, to }),
+      accountCode: account.accountCode,
+      ...(query.party_id ? { partyId: query.party_id } : {}),
+    };
+    // A unique order, so a page and "the lines before it" agree on where each line falls. Entries
+    // posted in one transaction (a truck's checkout, a bulk load) share a created_at, and line
+    // numbers repeat across entries: without the entry and the line's own id as tie-breakers, a
+    // line could land on two pages or none (2,386 of 13,674 lines did, on the generated season).
+    const orderBy = [
+      { journalEntry: { entryDate: 'asc' as const } },
+      { journalEntry: { createdAt: 'asc' as const } },
+      { journalEntryId: 'asc' as const },
+      { lineNumber: 'asc' as const },
+      { id: 'asc' as const },
+    ];
+
+    // One page (docs/32 Stage 10): the totals are the range's, from the ledger's own sums, and the
+    // running balance starts from the opening plus every line before the page.
+    const perPage = query.per_page;
+    const page = query.page ?? 1;
+    const skip = perPage ? (page - 1) * perPage : 0;
+    let start = opening;
+    let rangeSums: Sums | undefined;
+    let totalLines: number | undefined;
+    if (perPage) {
+      const code = account.accountCode;
+      [rangeSums, totalLines] = await Promise.all([
+        query.party_id
+          ? partyBalances(this.prisma, { facilityId, book, accounts: [code], from, to, partyId: query.party_id }).then((m) => m.get(query.party_id!))
+          : accountBalances(this.prisma, { facilityId, book, from, to, accounts: [code] }).then((m) => m.get(code)),
+        this.prisma.journalEntryLine.count({ where }),
+      ]);
+      if (skip > 0) {
+        const before = await this.prisma.journalEntryLine.findMany({
+          where,
+          orderBy,
+          take: skip,
+          select: { debitAmount: true, creditAmount: true },
+        });
+        const sums = before.reduce(
+          (s, l) => ({ debit: s.debit + Number(l.debitAmount), credit: s.credit + Number(l.creditAmount) }),
+          { debit: 0, credit: 0 },
+        );
+        start = round2(opening + signedBalance(sums, account.normalBalance));
+      }
+    }
+
     const lines = await this.prisma.journalEntryLine.findMany({
-      where: {
-        ...postedLinesWhere({
-          facilityId,
-          book,
-          from: query.date_from ? fromIsoDate(query.date_from) : undefined,
-          to: query.date_to ? fromIsoDate(query.date_to) : undefined,
-        }),
-        accountCode: account.accountCode,
-        ...(query.party_id ? { partyId: query.party_id } : {}),
-      },
+      where,
       include: {
         journalEntry: { select: { id: true, entryNumber: true, entryDate: true, description: true } },
         party: { select: { name: true } },
         lot: { select: { lotNumber: true } },
       },
-      orderBy: [{ journalEntry: { entryDate: 'asc' } }, { journalEntry: { createdAt: 'asc' } }, { lineNumber: 'asc' }],
+      orderBy,
+      ...(perPage ? { skip, take: perPage } : {}),
     });
 
-    let balance = opening;
+    let balance = start;
     let totalDebit = 0;
     let totalCredit = 0;
     const entries = lines.map((l) => {
@@ -92,9 +134,12 @@ export class GlService {
       date_from: query.date_from ?? null,
       date_to: query.date_to ?? null,
       opening_balance_pkr: opening,
-      total_debit_pkr: round2(totalDebit),
-      total_credit_pkr: round2(totalCredit),
-      closing_balance_pkr: balance,
+      total_debit_pkr: perPage ? (rangeSums?.debit ?? 0) : round2(totalDebit),
+      total_credit_pkr: perPage ? (rangeSums?.credit ?? 0) : round2(totalCredit),
+      closing_balance_pkr: perPage ? round2(opening + signedBalance(rangeSums, account.normalBalance)) : balance,
+      total_lines: totalLines ?? entries.length,
+      page: perPage ? page : null,
+      per_page: perPage ?? null,
       entries,
     };
   }

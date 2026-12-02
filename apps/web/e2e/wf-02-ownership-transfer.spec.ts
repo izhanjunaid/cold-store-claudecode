@@ -85,11 +85,11 @@ test.describe('WF-02 — Mid-Storage Ownership Transfer', () => {
 
     // UI smoke: parent lot detail should now show the transfer.
     await page.goto(`/lots/${lot.id}`);
-    await expect(page.getByText(lot.lot_number)).toBeVisible();
+    await expect(page.getByRole('heading', { name: lot.lot_number })).toBeVisible();
 
     // Acknowledgment PDF.
     const ackRes = await request.get(
-      `${API_URL}/v1/lots/${lot.id}/transfer/${transfer.id}/acknowledgment`,
+      `${API_URL}/v1/lots/${lot.id}/transfer/${transfer.transfer_id}/acknowledgment`,
       { headers },
     );
     expect(ackRes.ok()).toBeTruthy();

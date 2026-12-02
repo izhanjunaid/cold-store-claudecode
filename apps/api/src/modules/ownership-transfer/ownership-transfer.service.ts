@@ -10,7 +10,7 @@ import { storeContact } from '../pdf/store-contact';
 import type { TransferAcknowledgmentData } from '../pdf/pdf.service';
 import { resolveFacilitySettings } from '../facility/facility.service';
 import { buildOwnershipTransferAccruedInvoice, rentBilledPerUnit } from '../invoice/invoice.builder';
-import { billingPeriodStart } from '../invoice/storage-charge';
+import { billingPeriodStart, chargesSeasonFee } from '../invoice/storage-charge';
 import { settingsOn } from '../facility/settings-store';
 
 export interface CreateTransferInput {
@@ -144,7 +144,8 @@ export class OwnershipTransferService {
       //                     who pays it all when they leave.
       // Either way a unit is billed each day of its stay once: what period bills already
       // charged is subtracted (rentBilledPerUnit).
-      const seasonal = parentLot.ratePlan.rateType === 'SEASONAL_PER_BAG';
+      // A plain seasonal plan, or a custom rule with a season fee (chargesSeasonFee).
+      const seasonal = chargesSeasonFee(parentLot.ratePlan);
       const sellerBilled = (await settingsOn(tx, input.facilityId, effectiveDate)).transfer_rent_rule !== 'BUYER_TAKES_OVER';
       const ownershipHistory = await tx.ownershipHistory.findMany({
         where: { lotId: parent.id },
@@ -158,7 +159,9 @@ export class OwnershipTransferService {
       const alreadyBilled = await rentBilledPerUnit(tx, parentLot, stayStart);
       const billSeller = async (bags: number) => {
         if (!sellerBilled) return null;
-        if (seasonal && parentLot.seasonFeeBilled) return null;
+        // A plain seasonal plan owes nothing more once its fee is billed; a custom rule may still owe
+        // the months after the season, so it is billed with the fee left out (withoutBilledSeasonFee).
+        if (parentLot.ratePlan.rateType === 'SEASONAL_PER_BAG' && parentLot.seasonFeeBilled) return null;
         return buildOwnershipTransferAccruedInvoice(tx, {
           facilityId: input.facilityId,
           lotId: parent.id,
@@ -168,6 +171,7 @@ export class OwnershipTransferService {
           periodEnd: effectiveDate,
           quantityBags: bags,
           alreadyBilledPerUnitPkr: alreadyBilled,
+          seasonFeeBilled: parentLot.seasonFeeBilled,
           ratePlan: {
             id: parentLot.ratePlan.id,
             rateType: parentLot.ratePlan.rateType,

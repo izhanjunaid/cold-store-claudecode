@@ -75,12 +75,12 @@ export async function accountBalances(
  */
 export async function partyBalances(
   db: Db,
-  args: { facilityId: string; book: Book; accounts: readonly string[]; to?: Date; partyId?: string },
+  args: { facilityId: string; book: Book; accounts: readonly string[]; from?: Date; to?: Date; partyId?: string },
 ): Promise<Map<string, Sums>> {
   const rows = await db.journalEntryLine.groupBy({
     by: ['partyId'],
     where: {
-      ...postedLinesWhere({ facilityId: args.facilityId, book: args.book, to: args.to }),
+      ...postedLinesWhere({ facilityId: args.facilityId, book: args.book, from: args.from, to: args.to }),
       accountCode: { in: [...args.accounts] },
       partyId: args.partyId ?? { not: null },
     },

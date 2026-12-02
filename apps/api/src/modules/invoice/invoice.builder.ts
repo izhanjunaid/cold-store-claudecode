@@ -216,6 +216,8 @@ export async function previewInvoiceFromOutbound(
 interface TransferAccruedInvoiceParams {
   /** Rent per unit already billed on these units in period bills (see rentBilledPerUnit). */
   alreadyBilledPerUnitPkr?: number;
+  /** The season fee on these units was billed to an earlier owner. */
+  seasonFeeBilled?: boolean;
   facilityId: string;
   lotId: string;
   billingPartyId: string;
@@ -263,10 +265,11 @@ export async function buildOwnershipTransferAccruedInvoice(
     tariff: params.ratePlan.tariff,
     seasonEndDate: params.ratePlan.seasonEndDate,
     alreadyBilledPerUnitPkr: params.alreadyBilledPerUnitPkr,
+    seasonFeeBilled: params.seasonFeeBilled,
     createdBy: params.createdBy,
   };
   // Period bills may already have charged everything up to the transfer: then there is no bill.
-  if ((params.alreadyBilledPerUnitPkr ?? 0) > 0 && (await priceStorageInvoice(tx, draft)).charge.amountPkr <= 0) {
+  if (((params.alreadyBilledPerUnitPkr ?? 0) > 0 || params.seasonFeeBilled) && (await priceStorageInvoice(tx, draft)).charge.amountPkr <= 0) {
     return null;
   }
   return createDraftInvoice(tx, draft);

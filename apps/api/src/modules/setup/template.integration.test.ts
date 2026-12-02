@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { businessDate } from '@coldchain/shared';
 import { getTestApp, closeTestApp } from '../../test/helpers';
 import { withGuardsDisabled } from '../../test/financial-guards';
+import { settingsOn } from '../facility/settings-store';
 
 /**
  * Store templates (docs/32 Stage 9), each applied to a new store of its own: its own
@@ -151,6 +152,10 @@ describe('store templates', () => {
       numbering: { invoice: { code: 'SI', period: 'none', start: 1, width: 5 } },
       words: { Room: 'Chamber' },
     });
+    // A store that has never traded takes the template from the start: a bill entered for an
+    // earlier day is taxed by it too, and no "before" row is written.
+    expect((await settingsOn(prisma, STORES.sindh, '2025-01-01')).tax_rules).toEqual(s.tax_rules);
+    expect(await prisma.facilitySettingVersion.count({ where: { facilityId: STORES.sindh, note: 'Value before the first saved change' } })).toBe(0);
     // A charge priced per ton is allowed because the template shows weights.
     expect(r.body.data.service_charges[0]).toMatchObject({ name: 'Handling per ton', status: 'created' });
   });

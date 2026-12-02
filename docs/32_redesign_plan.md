@@ -213,7 +213,7 @@ Migration: every existing client becomes "pays before goods leave"; a live stand
 
 Clients will notice: a warning on the desk when goods secured by unpaid peshgi are withdrawn.
 
-**Stage 4 as built (2026-11-20, branch `redesign/stage-4-client-terms`, on top of Stage 3).**
+**Stage 4 as built (2026-11-20, branch `redesign/stage-4-client-terms`, on top of Stage 3; PR #57).**
 
 - **Peshgi against stock** (migration 0053). A peshgi can name the lots it is given against. One that names no lot is held against all the client's goods; every existing peshgi is read this way.
 - **The store's rule when such goods are booked to leave** (Settings): let them leave and say nothing; warn the desk (the default); or a manager must book it. The withdrawal form shows the warning. It never shows the amount, because the munshi may not see what a client owes.
@@ -235,7 +235,7 @@ Migration: a store with tax on gets one rule at its present rate from the beginn
 
 Clients will notice: nothing, unless they open the new tax settings.
 
-**Stage 5 as built (2026-11-21, branch `redesign/stage-5-tax`, on top of Stage 4; not pushed, see below).**
+**Stage 5 as built (2026-11-21, branch `redesign/stage-5-tax`, on top of Stage 4; PR #58).**
 
 - **Tax on bills is a list of rules** (Settings). Each rule has the name printed on the bill, the authority it is paid to (PRA, SRB, KPRA, BRA), a rate, and the goods it applies to: all goods, or only those ticked. A province that exempts the storage of fresh produce ticks the other goods. No rule means no tax, which is the normal case.
 - **Rules are dated** because they are a business setting (Stage 1): to start 8% on 1 July, change the rate and set "Takes effect from". A bill reads the rules in force on its own date, for its own goods.
@@ -250,7 +250,7 @@ Not done, with the reason:
 
 Tests: `tax-rules.test.ts` (no tax, the old single rate, all goods, listed goods, two rules), `tax-rules.integration.test.ts` (a real bill under a rule, the name kept after a rename, exempt goods, a rate that starts on a future day, a malformed rule refused), three tests on the Settings screen. Checked: API integration 1,100 passed (4 skipped), API unit 313, web 540, `pnpm build` green.
 
-**Pushing is blocked (2026-11-21).** GitHub refuses pushes and new pull requests for this account with "You must verify your email address" (github.com/settings/emails). Only the owner can do that. Stages 4 and 5 are committed on this machine on `redesign/stage-4-client-terms` and `redesign/stage-5-tax`.
+**Pushing is blocked (2026-11-21).** GitHub refuses pushes and new pull requests for this account with "You must verify your email address" (github.com/settings/emails). Only the owner can do that. Stages 4 and 5 are committed on this machine on `redesign/stage-4-client-terms` and `redesign/stage-5-tax`. Unblocked on 2026-12-01: the owner verified the email, and Stages 4 to 10 were pushed as PRs #57 to #63.
 
 ### Stage 6 — Papers, numbers, words, language (2.9)
 Store header; per-paper choices; number patterns; the word list in English and Urdu with store overrides; the PDF engine kept running.
@@ -261,7 +261,7 @@ Migration: number patterns are set to today's formats and continue from the last
 
 Clients will notice: their address and phone on papers once entered. Faster printing. A language choice.
 
-**Stage 6 as built (2026-11-22, branch `redesign/stage-6-papers`, on top of Stage 5; local only).**
+**Stage 6 as built (2026-11-22, branch `redesign/stage-6-papers`, on top of Stage 5; PR #59).**
 
 - **The store's own details on every paper.** Address, phone and tax number, as typed on the Settings screen, print in one line under the store's name on ten papers. A store that typed none prints as before.
 - **Printing is faster.** The print engine is started once and kept running, and no longer waits for a network that the papers never use. Measured on the dev box with a real print: a storage receipt went from about 4 seconds to about 1.3 seconds, and the PDF is the same size byte for byte. (The audit said the print engine could not run on this machine. That was wrong; it runs.)
@@ -282,7 +282,7 @@ Field rules; the single dispatch page; rank rules become permissions.
 
 Clients will notice: nothing by default.
 
-**Stage 7 as built (2026-11-22, branch `redesign/stage-7-fields`, on top of Stage 6; local only).**
+**Stage 7 as built (2026-11-22, branch `redesign/stage-7-fields`, on top of Stage 6; PR #60).**
 
 - **Fields a store hides or requires** (Settings, "Form fields"). A fixed list of the optional fields on the arrival form (variety, marka, vehicle number, quality grade, weight, notes) and the withdrawal form (vehicle number, receiving party, notes). Each is optional unless the store says otherwise. "Must be filled" is enforced by the server too, and the refusal names the field. Weight, and the plate at withdrawal (the gate matches a truck by it), can be required but not hidden.
 - **Dating an entry outside the window is a permission** (`entries.backdate`) in the existing matrix, with the same default as the fixed rule it replaces: managers and the owner. The owner can now give it to a munshi, or take it from a manager.
@@ -304,7 +304,7 @@ Tests: `field-rules.integration.test.ts` (no rule, a required arrival field refu
 
 Clients will notice: new actions on the lot page and a faster arrival screen for mixed trucks.
 
-**Stage 8 as built (2026-11-23, branch `redesign/stage-8-trade-features`, on top of Stage 7; local only).**
+**Stage 8 as built (2026-11-23, branch `redesign/stage-8-trade-features`, on top of Stage 7; PR #61).**
 
 - **Count corrections for shortage, rot, a wrong count at arrival, and unclaimed goods** (migrations 0055, 0056; docs/31 Q-1, X-2). On the lot page, the "Inspections" placeholder tab is now "Count corrections". A manager takes units off a lot with the reason, who bears the loss, the day it was found, and a note.
   - **The rent those units owed up to that day is billed** as a draft bill to the client, by the same rule as every rent bill (the whole stay, less what period bills already charged). Otherwise that rent would be billed to nobody, as the partial change of owner was (T-1). The manager may instead not bill it, with a reason.
@@ -333,7 +333,7 @@ The three stores, taken from the research:
 2. **Lahore fruit and mixed store** (the owner's kind). Apples in crates on half-month-then-months rent; potatoes in bags per month. Arhtis pay for their farmers; regular traders on khata, others pay at the gate. No weights. No tax. Separate desk, manager and gate.
 3. **Tax-registered store in Sindh**. Cartons and bags of mixed goods, some processed. Rent per month with weights recorded. Company clients on khata with tax invoices: fresh produce exempt, other goods taxed at the provincial rate. English papers with the store's tax number. Continues its own invoice series.
 
-**Stage 9 as built (2026-11-24, branch `redesign/stage-9-templates-import`, on top of Stage 8; local only).**
+**Stage 9 as built (2026-11-24, branch `redesign/stage-9-templates-import`, on top of Stage 8; PR #62).**
 
 - **Three store templates** (`packages/shared/src/templates.ts`), from the research:
   1. *Potato season store*: potatoes in bags, one rent per bag for the season then a monthly rent for goods kept longer, peshgi against stock needs a manager at the desk, marka required, Urdu on the munshi's screens, one munshi may finish a paid truck alone (his cash counted), no tax.
@@ -361,12 +361,141 @@ Tests: `templates.test.ts` (17), `template.integration.test.ts` (7, three fresh 
 - **Migration proof**: the generated season database, as v0.9.0 leaves it, is updated through every stage. Stock per lot, balance per client and the trial balance are compared before and after and must be identical, apart from the corrections listed under Stage 0.
 - **Speed**: `scripts/perf-time.mjs` is run again and set beside the figures in the audit.
 
+**Stage 10 as built (2026-11-28, branch `redesign/stage-10-proof`, on top of Stage 9; PR #63).**
+
+- **Three season tests**, one per template: `apps/api/src/modules/setup/season-potato`, `season-fruit` and `season-sindh` (`.integration.test.ts`). They share a fresh-store helper, `src/test/season-store.ts`.
+  - Each makes a store with its own owner, manager, munshi and gate guard, sets it up from its template alone, and brings its clients in through the import.
+  - Each runs a season through the API. Every step is done by the person who would do it, so the template's own rules are tested.
+  - Every bill and every client's closing balance is checked against a figure worked out by hand from the template's rules, not against what the code computes.
+  - At the close:
+    - the trial balance balances;
+    - the receivables aging and every client's statement agree with the ledger;
+    - peshgi on the ledger equals the loans' balances;
+    - stock on the books equals arrivals, less dispatches, less corrections, counted from the event tables.
+  - Every paper of the season is built from its data.
+  - *Potato season store:*
+    - a munshi's arrival without a marka is refused;
+    - a change of owner bills the seller the season fee on the 40 bags sold (Rs 10,400), and the buyer pays only the month after the season;
+    - rotten bags are taken off and billed;
+    - the munshi is stopped on goods that secure an unpaid peshgi, until the owner changes the rule to a warning mid-season;
+    - labour is added to a bill;
+    - peshgi is lent and repaid;
+    - the accountant reads the farmers' ledger four lines a page.
+  - *Lahore fruit and mixed store:*
+    - apples are billed half a month, then months, then days (Rs 90 and Rs 100 a crate);
+    - the arhti is billed for his farmer's apples;
+    - a month-end bill goes on khata;
+    - a rot the store bears is taken off, with its rent waived;
+    - the desk is refused a truck the gate has not logged in, until the guard logs it;
+    - a new potato rate from today, and the buyer-takes-over rule, are both set mid-season.
+  - *Tax-registered Sindh store:*
+    - an arrival without a weight is refused;
+    - SRB 15% is charged on frozen goods only; onions are untaxed;
+    - the rate changes mid-season to 13% from today, and the bill dated before the change keeps 15%;
+    - bills carry the store's own series, SI-00001 to SI-00006;
+    - a change of owner, a shortage, and a peshgi repaid by bank;
+    - the tax collected is on the books.
+- **Two bugs the season tests found, fixed with tests:**
+  - **A template took effect only from the day it was applied.** On a store that had never traded, an arrival dated earlier was handled by the old settings. On a store with no stock and no entries, a template now counts from the start.
+  - **A custom rule that opens with a season fee billed that fee twice at a change of owner**, once to the seller and again to the buyer. It is now owed once, as on a plain seasonal plan, in every bill and in the accrual.
+- **Migration proof from v0.6.2**, the version client boxes run (`scripts/migration-proof.sh`).
+  - **What it does:**
+    - builds a store on v0.6.2's own 35 migrations;
+    - copies the generated season into it: 30,000 lots, 48,000 bills, 177,600 ledger lines and 2,005 clients. Foreign keys and the financial guards stay on throughout;
+    - adds the rows only an update meets (`scripts/migration-proof-rows.sql`): changes of owner in each shape v0.9.0 left behind, and two tax-registered stores;
+    - runs this release's own `db:deploy`, then compares fingerprints taken before and after (`scripts/migration-snapshot.sql`);
+    - finally pages the updated store's general ledger with the new code (`scripts/gl-paging-check.mts`).
+  - **Results:**
+    - all 58 migrations applied, none failed, and the update recorded itself as succeeded;
+    - all 15 fingerprints are identical before and after. They cover stock per lot (with its owner, billing party, plan, room and goods), what each client owes per book, the trial balance per account and book, and the bills, lines, payments, allocations, entries, withdrawals, owner history, clients, loans and rent plans;
+    - the three migrations that change data did exactly their job and nothing else:
+      - 0047 marked only the lot whose season a seller had been billed;
+      - 0050 gave every good its unit in English and Urdu (Bag/بوری, Crate/پیٹی);
+      - 0054 wrote 18% only into the registered store that had never saved a rate; the store with 17% kept 17%;
+    - 0038's balance check validated;
+    - the same proof started from v0.9.0 (2026-11-19) gave the same results.
+  - **Why 0047 can be trusted on any box:** at v0.6.2 and v0.9.0, the only bill made against a lot without a withdrawal is the seller's bill at a full change of owner, which always writes the buyer's TRANSFER_IN row. Surcharges are excluded by 0047's own condition.
+  - **What 0047 does not cover:** it marks plain seasonal plans only. A lot on a custom rule with a season fee that changed owner under v0.7 to v0.9 is not marked, so its buyer would be billed the season fee again. Only a database that ran v0.7 to v0.9 could hold such a lot. Client boxes run v0.6.2, which has no custom rules, so no client is affected.
+  - **0036–0046**, which only a v0.6.2 box runs, change data in two places, both safe:
+    - the plate columns widen from 20 to 30 characters;
+    - 0038 links cleared gate passes to their withdrawals, and validates the balance check with a warning, not a failure, if old data breaks it.
+- **The new code on the updated store.** The API was started on the updated copy.
+  - Old lots, priced by the new code, came to exactly the hand-worked figure:
+
+    | Lot | History | Bill |
+    |---|---|---|
+    | MP-A | seasonal; full change of owner; the seller was billed | Rs 0: the season is not billed twice |
+    | MP-B | seasonal; full change of owner; the seller's bill voided | Rs 25,000 (100 × 250) |
+    | MP-C | the seller's 60 bags left after a partial change of owner | Rs 15,000 |
+    | MP-C-T1 | the 40 bags bought in that partial change of owner; v0.9.0 billed the seller nothing | Rs 10,000: the season is owed once |
+    | MP-D | monthly Rs 80; bought on 2026-06-01 | Rs 48,000: 180 days is 6 months |
+    | a generated seasonal lot | 105 bags | Rs 26,250 |
+    | a generated monthly lot | from 2025-12-16, 347 days | Rs 110,400 (12 months) |
+  - The trial balance balanced before and after, and the aging agreed with the ledger.
+  - A migrated store has no setting-version rows. Its dated settings still read the saved values on any date: registered at 18%, registered at 17%, and not registered.
+- **The general ledger pages** (moved here from Stage 0):
+  - the screen asks for 500 lines at a time, with 100 or 1000 to choose;
+  - the pager shows only when there is more than one page, so a small store's screen is unchanged;
+  - totals and the closing balance are always the whole period's; each page's running balance carries on from the lines before it;
+  - the CSV export still has every line. Print shows the page on screen, and says so;
+  - the API takes optional `page` and `per_page`. Without them every line comes back, as before;
+  - **lines are put in a unique order** (the entry, the line number and the line's own id break ties), so no line can fall on two pages or on none. Entries posted together share a creation time. Without the tie-breakers, 2,386 of June's 13,674 lines on the generated season landed on two pages or none, and 16 page starts carried a wrong balance. `scripts/gl-paging-check.mts` checks this on season-sized data, where the fault shows; a small test cannot show it, because three tied rows come back in the same order every time.
+- **Speed**: `scripts/perf-time.mjs` on the updated copy, against the audit's figures. The figures are median ms. "After all stages" is the lowest and highest median over three full runs on the same data, to show how much this machine varies.
+
+  | Screen or report | Before (v0.9.0, audit) | After all stages |
+  |---|---|---|
+  | Lot search (munshi) | 315 | 36–40 |
+  | Lot list, active | 31 | 31–49 |
+  | Lot page | 9 | 17–23 |
+  | Party search | 13 | 15–20 |
+  | Party ledger | 19 | 26–34 |
+  | Party statement | 18 | 23–28 |
+  | Dispatch desk queue | 68 | 70–96 |
+  | Dispatch desk trucks | 7 | 6–7 |
+  | Waiting for a manager | 14 | 15–17 |
+  | Gate, trucks inside | 8 | 8–13 |
+  | Invoice list | 16 | 18–25 |
+  | Payment list | 14 | 14–20 |
+  | **Dashboard** | **fails** | 2,199–2,581 |
+  | Report: lot aging | 12 | 13–16 |
+  | **Report: receivables aging** | **fails** | 1,814–2,093 |
+  | Report: stock by commodity | 13 | 13–14 |
+  | Report: seasonal summary | 1,057 | 1,112–1,199 |
+  | Trial balance | 184 | 208–267 |
+  | Profit and loss | 146 | 147–786 |
+  | Balance sheet | 251 | 271–720 |
+  | Cash flow | 1,803 | 2,109–2,143 |
+  | General ledger, farmers' account, one month, every line (now what the CSV export asks for) | 1,538 (3.3 MB) | 1,767–1,817 (3.3 MB) |
+  | General ledger screen, first page of 500 | (no paging) | 571 (123 kB)\* |
+  | General ledger screen, page 15 of 500 | (no paging) | 745 (121 kB)\* |
+
+  \* From a fourth run, after paging was built, while the machine was short of memory: in that same run the whole month took 2,841 ms. A page is about a fifth of the whole month's wait and a 27th of its size.
+
+  What this shows:
+  - **The munshi's screens stay under a tenth of a second.** Lot search went from 0.3 s to 0.04 s.
+  - **The dashboard and the receivables aging, which failed on a store this size, now open in about 2 s.**
+  - **The lot page and a client's ledger and statement take a few milliseconds more**, still well under 0.05 s. They now also show peshgi, corrections and client terms.
+  - **The owner's reports are about where they were.** Profit and loss and the balance sheet vary most from run to run (see "Not done").
+
+- **The season tests do not depend on the day they run.** The plain monthly rule counts 30-day months (`Math.ceil(days / 30)`), and both custom-rule templates set `month_counting: 'DAYS_30'`. Every date in the tests is a number of days before today, so the month counts are the same on any run date. Season 1 passed on 2026-11-19 and again on 2026-11-28.
+
+Not done, with the reason:
+- **Period bills while monthly revenue accrual is on** stay refused (moved here from Stage 3). To join them, the period bill must take over rent the accrual has already booked. That changes the accounting entries, so it wants the owner's accountant's view against docs/25's invariants first. No client has accrual switched on, and the refusal keeps the books right meanwhile.
+- **Statements are a little slower than the audit's figures.** Profit and loss is about 0.25 s, the balance sheet 0.4–0.6 s and the trial balance about 0.23 s, against 0.15, 0.25 and 0.18 s. The queries and their plans are the same as v0.9.0's; the only change on this path is one small settings read. The first timing on the copy matched the audit (0.15 and 0.27 s). This machine varies that much from run to run, so this is not treated as a fault.
+- **The browser end-to-end tests (Playwright) were not run in any stage of the redesign.** They need the API, the web server and a browser at once, and this machine was short of memory (0.3 GB free at the end). Run them before a release. Where a screen's wording changed (the store's words, Urdu labels), a spec may need its locator updated.
+- **The season tests build every paper from its data, but do not turn it into a PDF.** Starting the print engine in every test run is slow and heavy on this machine. A real print was checked in Stage 6.
+- **The Urdu wording** has not been checked by a native reader.
+- **The proof uses generated data, not a client's database.** The first real update should still run on a restored backup before the live box (section 4).
+
+Tests: three season suites (11, 12 and 11 tests), a screen test for the general ledger (2), a rent test for the season fee on a custom rule, a change-of-owner integration test, and the template "from the start" test. Checked on 2026-11-28: API integration 1,175 passed (4 skipped, 94 files), API unit 334, web 565, `pnpm build` green, and the migration proof holds. The proof's last step, the general-ledger check, was added after the full run and passed on its own against the updated store. A full rerun of the script as committed was stopped by Claude Code for low memory, so run it once before a release.
+
 ## 4. Moving existing clients safely
 
 - Client boxes run v0.6.2. Versions 0.7.0 to 0.9.0 are tagged and not promoted.
 - Every stage is expand-only and goes through `deploy.ts`. New columns are optional or have defaults. Nothing is dropped until a later release.
 - Every stage's migration sets the new settings to values that reproduce what the store does today. A client sees a change only where this plan lists one.
 - Before any promote: take a backup, run the update on a copy first, and compare the three totals (stock, client balances, trial balance).
+- Before each release, run `scripts/migration-proof.sh` on the dev box. It updates a season-sized v0.6.2 store with the release's own `db:deploy` and fails unless every figure is unchanged and each data step did its job (Stage 10 as built). `scripts/migration-snapshot.sql` takes the same fingerprints of any database, so it can also check the restored backup.
 - No migration or script is run on a real client database without the owner's word. Promoting and merging to `main` stay the owner's decisions.
 - The migration is tested on generated data only (owner decision). This is weaker than a real copy: generated data has no odd cases such as a client's hand-made corrections. The first real update should therefore be run on a restored backup before the live box.
 
@@ -386,16 +515,24 @@ Tests: `templates.test.ts` (17), `template.integration.test.ts` (7, three fresh 
 | Research: domain brief, glossary, questionnaire | Done 2026-11-16 | `redesign/domain-and-audit` | `docs/29`, `docs/30` |
 | Audit | Done 2026-11-16 | same | `docs/31`; timings on generated data |
 | Redesign plan | Approved 2026-11-16 ("go ahead"); section 5 not answered, recommended defaults in use | same | this file |
-| 0 Stop the losses | Done, merged 2026-11-17 (PR #53) | `redesign/stage-0-stop-losses` | see "Stage 0 as built"; general-ledger paging moved to Stage 10 |
+| 0 Stop the losses | Done, merged 2026-11-17 (PR #53) | `redesign/stage-0-stop-losses` | see "Stage 0 as built"; general-ledger paging moved to Stage 10 (done there) |
 | 1 Dated settings | Built 2026-11-17, PR #54 open, CI green, **not merged** | `redesign/stage-1-dated-settings` (on top of Stage 0) | see "Stage 1 as built" |
 | 2 Goods and units | Built 2026-11-18, PR #55 open, **not merged** | `redesign/stage-2-goods-units` (on top of Stage 1) | see "Stage 2 as built" |
 | 3 Rent | Built 2026-11-19, PR #56 open, **not merged** | `redesign/stage-3-rent` (on top of Stage 2) | see "Stage 3 as built" |
-| 4 Client terms, arhti, peshgi | Built 2026-11-20, local only (push blocked), **not merged** | `redesign/stage-4-client-terms` (on top of Stage 3) | see "Stage 4 as built"; advance at arrival moved to Stage 8 |
-| 5 Tax | Built 2026-11-21, local only (push blocked), **not merged** | `redesign/stage-5-tax` (on top of Stage 4) | see "Stage 5 as built" |
-| 6 Papers, numbers, words, language | Built 2026-11-22, local only (push blocked), **not merged** | `redesign/stage-6-papers` (on top of Stage 5) | see "Stage 6 as built"; Urdu covers two forms and is unchecked |
-| 7 Fields, approvals, roles | Built 2026-11-22, local only (push blocked), **not merged** | `redesign/stage-7-fields` (on top of Stage 6) | see "Stage 7 as built" |
-| 8 Missing trade features | Built 2026-11-23, local only (push blocked), **not merged** | `redesign/stage-8-trade-features` (on top of Stage 7) | see "Stage 8 as built"; compensation, selling for a client and advance at arrival wait on the questionnaire |
-| 9 Templates and import | Built 2026-11-24, local only (push blocked), **not merged** | `redesign/stage-9-templates-import` (on top of Stage 8) | see "Stage 9 as built" |
-| 10 Proof | Not started | | |
+| 4 Client terms, arhti, peshgi | Built 2026-11-20, PR #57 open, **not merged** | `redesign/stage-4-client-terms` (on top of Stage 3) | see "Stage 4 as built"; advance at arrival moved to Stage 8 |
+| 5 Tax | Built 2026-11-21, PR #58 open, **not merged** | `redesign/stage-5-tax` (on top of Stage 4) | see "Stage 5 as built" |
+| 6 Papers, numbers, words, language | Built 2026-11-22, PR #59 open, **not merged** | `redesign/stage-6-papers` (on top of Stage 5) | see "Stage 6 as built"; Urdu covers two forms and is unchecked |
+| 7 Fields, approvals, roles | Built 2026-11-22, PR #60 open, **not merged** | `redesign/stage-7-fields` (on top of Stage 6) | see "Stage 7 as built" |
+| 8 Missing trade features | Built 2026-11-23, PR #61 open, **not merged** | `redesign/stage-8-trade-features` (on top of Stage 7) | see "Stage 8 as built"; compensation, selling for a client and advance at arrival wait on the questionnaire |
+| 9 Templates and import | Built 2026-11-24, PR #62 open, **not merged** | `redesign/stage-9-templates-import` (on top of Stage 8) | see "Stage 9 as built" |
+| 10 Proof | Built 2026-11-28, PR #63 open, **not merged** | `redesign/stage-10-proof` (on top of Stage 9) | see "Stage 10 as built": three seasons, migration proof from v0.6.2, timings, general-ledger paging; period bills with accrual stay refused |
 
-**To continue in a later session:** read this file's sections 2 and 3, then the first stage whose state is not "Done". Local tools: `scripts/perf-seed.sql` fills a throwaway database (`coldchain_perf`) with a season; `scripts/perf-time.mjs` times the screens.
+**To continue in a later session:** every stage is built (2026-11-28). What is left is the owner's:
+1. Verify the GitHub email, so stages 4 to 10 can be pushed.
+2. Decide the merge order, from PR #54 on.
+3. Decide the release, and answer section 5.
+
+Local tools:
+- `scripts/perf-seed.sql` fills a throwaway database (`coldchain_perf`) with a season.
+- `scripts/perf-time.mjs` times the screens.
+- `scripts/migration-proof.sh` proves an update from v0.6.2 on that season.

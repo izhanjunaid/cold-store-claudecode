@@ -53,6 +53,33 @@ export function billingPeriodStart(lot: {
   return starts.length > 0 ? new Date(Math.max(...starts)) : lot.inboundDate;
 }
 
+/**
+ * Does this plan charge a season fee, owed once per unit per season? A plain seasonal plan,
+ * or a custom rule that opens with a season fee (docs/31 T-2). At a change of owner the
+ * seller is billed it, and the units the buyer holds are marked so it is not billed again.
+ */
+export function chargesSeasonFee(plan: { rateType: RateType; tariff?: unknown }): boolean {
+  if (plan.rateType === 'SEASONAL_PER_BAG') return true;
+  if (plan.rateType !== 'TARIFF_PER_BAG' || !plan.tariff) return false;
+  return Tariff.parse(plan.tariff).opening.type === 'SEASON';
+}
+
+/**
+ * A custom rule for a stay whose season fee was billed already (to the owner who sold the
+ * units): no fee, but the season still counts as covered, so only the time after the season
+ * end is charged; and no minimum inside the season, which the fee met.
+ */
+export function withoutBilledSeasonFee(
+  tariff: Tariff,
+  minBillingDays: number,
+  start: Date,
+  seasonEndDate: Date | null | undefined,
+): { tariff: Tariff; minBillingDays: number } {
+  if (tariff.opening.type !== 'SEASON') return { tariff, minBillingDays };
+  const inSeason = !!seasonEndDate && start <= seasonEndDate;
+  return { tariff: { ...tariff, opening: { type: 'SEASON', fee: 0 } }, minBillingDays: inSeason ? 0 : minBillingDays };
+}
+
 export function computeStorageCharge(input: StorageChargeInput): StorageChargeResult {
   const whole = wholeStayCharge(input);
   const billed = input.alreadyBilledPerUnitPkr ?? 0;
@@ -124,12 +151,16 @@ function wholeStayCharge(input: StorageChargeInput): StorageChargeResult {
 
   if (input.rateType === 'TARIFF_PER_BAG') {
     if (!input.tariff) throw new Error('A TARIFF_PER_BAG rate plan has no tariff');
+    const parsed = Tariff.parse(input.tariff);
+    const rule = input.seasonFeeBilled
+      ? withoutBilledSeasonFee(parsed, input.minBillingDays, input.periodStart, input.seasonEndDate)
+      : { tariff: parsed, minBillingDays: input.minBillingDays };
     const t = computeTariffCharge(
       {
         monthRatePkr: rate,
-        minBillingDays: input.minBillingDays,
+        minBillingDays: rule.minBillingDays,
         seasonEndDate: input.seasonEndDate,
-        tariff: Tariff.parse(input.tariff),
+        tariff: rule.tariff,
       },
       bags,
       input.periodStart,

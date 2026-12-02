@@ -81,6 +81,9 @@ function formatVersion(v: VersionRow) {
   };
 }
 
+/** The note on the row that keeps a setting's value from before its first saved change. */
+const BASELINE_NOTE = 'Value before the first saved change';
+
 const VERSION_SELECT = {
   id: true,
   key: true,
@@ -150,13 +153,21 @@ export class FacilityService {
       orderBy: [{ effectiveFrom: 'desc' }, { createdAt: 'desc' }],
       select: VERSION_SELECT,
     });
-    return rows.map((v) => ({ ...formatVersion(v), is_baseline: toIsoDate(v.effectiveFrom) === BASELINE_DATE }));
+    // The "before" row is told by its note: a store's template is also dated from the start.
+    return rows.map((v) => ({ ...formatVersion(v), is_baseline: v.note === BASELINE_NOTE }));
   }
 
   async updateFacility(
     facilityId: string,
     patch: UpdateFacilityRequestType,
     userId?: string,
+    /**
+     * fromTheStart: the settings of a store that has never traded (a template on its first
+     * day, docs/32 Stage 9). They count from the start, with no "before" row, because there
+     * is no earlier paper to protect: an arrival or withdrawal entered for an earlier day
+     * then reads them too. The caller must have checked that the store has not traded.
+     */
+    options: { fromTheStart?: boolean } = {},
   ): Promise<FacilityResponseType> {
     await applyDueSettings(this.prisma, facilityId);
     const existing = await this.prisma.facility.findUnique({ where: { id: facilityId } });
@@ -165,12 +176,15 @@ export class FacilityService {
     // The day the business settings in this save take effect. Never a past day: papers
     // already made were priced with what was in force then, and stay that way.
     const today = businessDate();
-    const effectiveFrom = patch.effective_from ?? today;
-    if (effectiveFrom < today) {
+    const effectiveFrom = options.fromTheStart ? BASELINE_DATE : patch.effective_from ?? today;
+    if (!options.fromTheStart && effectiveFrom < today) {
       throw Errors.VALIDATION_ERROR('A setting cannot take effect on a past date', 'effective_from');
     }
     // What will be in force on that day as things stand (a change already waiting included).
-    const inForce = (await settingsOn(this.prisma, facilityId, effectiveFrom)) as unknown as Record<string, unknown>;
+    const inForce = (await settingsOn(this.prisma, facilityId, options.fromTheStart ? today : effectiveFrom)) as unknown as Record<
+      string,
+      unknown
+    >;
     const versions: Prisma.FacilitySettingVersionCreateManyInput[] = [];
 
     const data: Prisma.FacilityUpdateInput = {};
@@ -265,14 +279,14 @@ export class FacilityService {
           delete settingsPatch[key];
           continue;
         }
-        if (!known.has(key)) {
+        if (!known.has(key) && !options.fromTheStart) {
           const before = (resolveFacilitySettings(existing.settings) as unknown as Record<string, unknown>)[key];
           versions.push({
             facilityId,
             key,
             value: (before ?? null) as Prisma.InputJsonValue,
             effectiveFrom: fromIsoDate(BASELINE_DATE),
-            note: 'Value before the first saved change',
+            note: BASELINE_NOTE,
             appliedAt: now,
           });
         }

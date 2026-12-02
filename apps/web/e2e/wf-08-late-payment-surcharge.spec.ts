@@ -10,6 +10,7 @@
  * waiting real days; everything else goes through the public API/UI.
  */
 import { test, expect, API_URL, FACILITY_ID, resetFacility } from './fixtures';
+import { pickLotFixtures } from './helpers/lot-fixtures';
 
 async function login(role: 'OWNER' | 'MANAGER' | 'ACCOUNTANT' | 'OPERATOR') {
   const creds: Record<string, { email: string; password: string }> = {
@@ -67,18 +68,16 @@ test.describe('WF-08 — Late Payment Surcharge', () => {
       ).json()
     ).data;
 
-    const commodities = (await (await request.get(`${API_URL}/v1/commodities`, { headers: opHeaders })).json()).data;
-    const chambers = await (await request.get(`${API_URL}/v1/chambers`, { headers: opHeaders })).json();
-    const ratePlans = (await (await request.get(`${API_URL}/v1/rate-plans`, { headers: opHeaders })).json()).data;
+    const refs = await pickLotFixtures(request, opHeaders);
 
     const lot = (
       await (
         await request.post(`${API_URL}/v1/lots`, {
           data: {
             owner_party_id: party.id,
-            commodity_id: commodities[0].id,
-            rate_plan_id: ratePlans[0].id,
-            chamber_id: chambers[0].id,
+            commodity_id: refs.commodityId,
+            rate_plan_id: refs.ratePlanId,
+            chamber_id: refs.chamberId,
             quantity_bags: 20,
             accepted_weight_kg: 400,
             inbound_date: new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
@@ -146,44 +145,42 @@ test.describe('WF-08 — Late Payment Surcharge', () => {
     const surchargeAmount = Number(suggestion.suggested_amount_pkr);
     expect(surchargeAmount).toBeCloseTo(baseTotal * 0.02 * 2, 2);
 
-    // 5. Apply it (one-click).
+    // 5. A manager applies it (one-click): adding a charge to a bill needs invoices.manage.
     const applyRes = await request.post(`${API_URL}/v1/invoices/${invoice.id}/surcharges`, {
       data: {},
-      headers: acctHeaders,
+      headers: mgrHeaders,
     });
     expect(applyRes.ok()).toBeTruthy();
 
-    // 6. Invoice balance now includes the surcharge.
-    const withSurcharge = (
-      await (
-        await request.get(`${API_URL}/v1/invoices/${invoice.id}`, { headers: acctHeaders })
-      ).json()
-    ).data;
-    expect(Number(withSurcharge.surcharge_total_pkr)).toBeCloseTo(surchargeAmount, 2);
-    expect(Number(withSurcharge.balance_due_pkr)).toBeCloseTo(baseTotal + surchargeAmount, 2);
+    // 6. The surcharge is its own finalized bill (docs/25), for the suggested amount; the
+    //    original bill still owes its own total.
+    const applied = (await applyRes.json()).data;
+    expect(Number(applied.amount_pkr)).toBeCloseTo(surchargeAmount, 2);
+    const getInvoice = async (id: string) =>
+      (await (await request.get(`${API_URL}/v1/invoices/${id}`, { headers: acctHeaders })).json()).data;
+    const surchargeBill = await getInvoice(applied.surcharge_invoice_id);
+    expect(surchargeBill.status).toBe('FINALIZED');
+    expect(Number(surchargeBill.balance_due_pkr)).toBeCloseTo(surchargeAmount, 2);
+    expect(Number((await getInvoice(invoice.id)).balance_due_pkr)).toBeCloseTo(baseTotal, 2);
 
-    // 7. A payment for total + surcharge settles the invoice fully.
-    const settleAmount = baseTotal + surchargeAmount;
+    // 7. One payment for total + surcharge settles both bills.
     const payRes = await request.post(`${API_URL}/v1/payments`, {
       data: {
         party_id: party.id,
-        amount_pkr: settleAmount,
+        amount_pkr: baseTotal + surchargeAmount,
         payment_method: 'CASH',
         payment_date: new Date().toISOString().slice(0, 10),
         book_type: 'PACCI',
         allocations: [
-          { target: 'INVOICE', invoice_id: invoice.id, allocated_amount_pkr: settleAmount },
+          { target: 'INVOICE', invoice_id: invoice.id, allocated_amount_pkr: baseTotal },
+          { target: 'INVOICE', invoice_id: applied.surcharge_invoice_id, allocated_amount_pkr: surchargeAmount },
         ],
       },
       headers: acctHeaders,
     });
     expect(payRes.ok()).toBeTruthy();
 
-    const settled = (
-      await (
-        await request.get(`${API_URL}/v1/invoices/${invoice.id}`, { headers: acctHeaders })
-      ).json()
-    ).data;
-    expect(Number(settled.balance_due_pkr)).toBe(0);
+    expect(Number((await getInvoice(invoice.id)).balance_due_pkr)).toBe(0);
+    expect(Number((await getInvoice(applied.surcharge_invoice_id)).balance_due_pkr)).toBe(0);
   });
 });

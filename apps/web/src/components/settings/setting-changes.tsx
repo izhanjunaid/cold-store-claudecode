@@ -64,7 +64,7 @@ function Rows({ rows }: { rows: SettingVersionType[] }) {
           <TableRow key={r.id}>
             <TableCell>{LABEL[r.key] ?? r.key}</TableCell>
             <TableCell>{show(r.value)}</TableCell>
-            <TableCell>{r.is_baseline ? 'before' : r.effective_from}</TableCell>
+            <TableCell>{r.is_baseline ? 'before' : r.effective_from === '1900-01-01' ? 'from the start' : r.effective_from}</TableCell>
             <TableCell>{r.saved_by_name ?? '—'}</TableCell>
             <TableCell>{r.note ?? ''}</TableCell>
           </TableRow>

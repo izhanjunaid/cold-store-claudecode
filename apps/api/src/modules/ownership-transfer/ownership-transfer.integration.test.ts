@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { getTestApp, closeTestApp, loginAsRole, authHeaders, TEST_FACILITY_ID } from '../../test/helpers';
 import { PrismaClient } from '@coldchain/db';
+import { businessDate } from '@coldchain/shared';
 import type { FastifyInstance } from 'fastify';
 
 // Mock PDF rendering so tests don't require Chromium
@@ -51,6 +52,13 @@ async function createLot(quantity = 100) {
 }
 
 const RATE_PLAN_SEASONAL = '00000000-0000-0000-0000-000000000501';
+/** Plans a test makes itself, deleted after the lots that use them. */
+const extraPlans: string[] = [];
+const daysAgo = (n: number) => {
+  const d = new Date(`${businessDate()}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - n);
+  return d.toISOString().slice(0, 10);
+};
 
 async function datedLot(ratePlanId: string, quantity: number, inboundDate: string) {
   const res = await app.inject({
@@ -131,6 +139,7 @@ afterAll(async () => {
   await prisma.outboundEvent.deleteMany({ where: { facilityId: TEST_FACILITY_ID } });
   await prisma.ownershipHistory.deleteMany({ where: { lot: { facilityId: TEST_FACILITY_ID } } });
   await prisma.lot.deleteMany({ where: { facilityId: TEST_FACILITY_ID } });
+  await prisma.ratePlan.deleteMany({ where: { id: { in: extraPlans } } });
   await prisma.$disconnect();
   await closeTestApp();
 });
@@ -325,6 +334,43 @@ describe('Ownership Transfer', () => {
         const rest = await withdrawAll(lot.id, 50, '2026-05-20');
         expect(Number(rest.subTotalPkr)).toBe(50 * 50); // the seller's own remaining bags, once
       }
+    }
+  });
+
+  // docs/31 T-2 for custom rules: a season fee in a custom rule is owed once too.
+  it('A custom rule with a season fee: the buyer pays only the months after the season', async () => {
+    const plan = await prisma.ratePlan.create({
+      data: {
+        facilityId: TEST_FACILITY_ID,
+        name: `Season fee then months ${Date.now()}`,
+        rateType: 'TARIFF_PER_BAG',
+        rateAmountPkr: 40,
+        minBillingDays: 1,
+        seasonEndDate: new Date(`${daysAgo(30)}T00:00:00Z`),
+        tariff: { day_rate: null, month_counting: 'DAYS_30', opening: { type: 'SEASON', fee: 260 }, remainder: { grace_days: 0, mode: 'FULL_MONTH', half_month_days: 15 } },
+      },
+    });
+    try {
+      for (const type of ['FULL', 'PARTIAL'] as const) {
+        const lot = await datedLot(plan.id, 20, daysAgo(180));
+        const bags = type === 'FULL' ? 20 : 8;
+        const t = await transfer(lot.id, {
+          transfer_type: type, to_party_id: toPartyId, effective_date: daysAgo(120), ...(type === 'PARTIAL' ? { quantity_bags: bags } : {}),
+        });
+        expect(t.statusCode).toBe(201);
+        const body = JSON.parse(t.body).data;
+        // The seller: the season fee on the units sold.
+        expect(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: body.accrued_invoice_id } })).subTotalPkr)).toBe(bags * 260);
+        // The buyer: 30 days past the season end, one month at Rs 40, never the fee again.
+        const buyerBill = await withdrawAll(body.child_lot_id ?? lot.id, bags, daysAgo(0));
+        expect(Number(buyerBill.subTotalPkr)).toBe(bags * 40);
+        if (type === 'PARTIAL') {
+          // The seller's own units still owe their fee once, and the month after the season.
+          expect(Number((await withdrawAll(lot.id, 12, daysAgo(0))).subTotalPkr)).toBe(12 * (260 + 40));
+        }
+      }
+    } finally {
+      extraPlans.push(plan.id);
     }
   });
 
