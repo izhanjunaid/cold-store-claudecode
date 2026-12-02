@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # v0.9.0 shipped on 24.04; ubuntu-latest moved to 26.04, untried for a release
     services:
       postgres:
         image: postgres:16
@@ -52,7 +52,7 @@ jobs:
 
   publish:
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # v0.9.0 shipped on 24.04; ubuntu-latest moved to 26.04, untried for a release
     permissions:
       contents: read
       packages: write
@@ -110,7 +110,7 @@ jobs:
   # :stable, so an unpromoted release reaches nobody.
   smoke:
     needs: publish
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # v0.9.0 shipped on 24.04; ubuntu-latest moved to 26.04, untried for a release
     steps:
       - uses: actions/checkout@v4
 
@@ -233,7 +233,7 @@ jobs:
   # CI and hand-built artifacts cannot drift into two implementations.
   package:
     needs: smoke
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # v0.9.0 shipped on 24.04; ubuntu-latest moved to 26.04, untried for a release
     permissions:
       contents: write
     steps:

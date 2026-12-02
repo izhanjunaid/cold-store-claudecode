@@ -477,17 +477,18 @@ Tests: `templates.test.ts` (17), `template.integration.test.ts` (7, three fresh 
   - **The lot page and a client's ledger and statement take a few milliseconds more**, still well under 0.05 s. They now also show peshgi, corrections and client terms.
   - **The owner's reports are about where they were.** Profit and loss and the balance sheet vary most from run to run (see "Not done").
 
+- **The browser walkthroughs (Playwright) now run on GitHub**, in the Proof workflow (`.github/workflows/proof.yml`), because this machine is too short of memory to run them. Their first run (2026-12-01) found one failure from the redesign: Stage 2 renamed the rack field to "Quantity picked from", and the dispatch walkthrough still asked for "Bags picked from" (fixed on Stage 2). It also found eight mistakes in four old walkthroughs (WF-02, WF-04, WF-07, WF-08) that fail the same way on v0.9.0: a lot, loan or invoice number looked for as text when the page shows it twice; old field names (`amount_pkr` for `allocated_amount_pkr`, `id` for `transfer_id`); the room list read without its data envelope; a repayment sent without its required cash account; the accountant adding a surcharge, which needs a manager; and a surcharge expected on the overdue bill, when since docs/25 it is a bill of its own. No app code changed. Result on 2026-12-02: 23 passed, 1 skipped (WF-05, deferred since phase 6).
+
 - **The season tests do not depend on the day they run.** The plain monthly rule counts 30-day months (`Math.ceil(days / 30)`), and both custom-rule templates set `month_counting: 'DAYS_30'`. Every date in the tests is a number of days before today, so the month counts are the same on any run date. Season 1 passed on 2026-11-19 and again on 2026-11-28.
 
 Not done, with the reason:
 - **Period bills while monthly revenue accrual is on** stay refused (moved here from Stage 3). To join them, the period bill must take over rent the accrual has already booked. That changes the accounting entries, so it wants the owner's accountant's view against docs/25's invariants first. No client has accrual switched on, and the refusal keeps the books right meanwhile.
 - **Statements are a little slower than the audit's figures.** Profit and loss is about 0.25 s, the balance sheet 0.4–0.6 s and the trial balance about 0.23 s, against 0.15, 0.25 and 0.18 s. The queries and their plans are the same as v0.9.0's; the only change on this path is one small settings read. The first timing on the copy matched the audit (0.15 and 0.27 s). This machine varies that much from run to run, so this is not treated as a fault.
-- **The browser end-to-end tests (Playwright) were not run in any stage of the redesign.** They need the API, the web server and a browser at once, and this machine was short of memory (0.3 GB free at the end). Run them before a release. Where a screen's wording changed (the store's words, Urdu labels), a spec may need its locator updated.
 - **The season tests build every paper from its data, but do not turn it into a PDF.** Starting the print engine in every test run is slow and heavy on this machine. A real print was checked in Stage 6.
 - **The Urdu wording** has not been checked by a native reader.
 - **The proof uses generated data, not a client's database.** The first real update should still run on a restored backup before the live box (section 4).
 
-Tests: three season suites (11, 12 and 11 tests), a screen test for the general ledger (2), a rent test for the season fee on a custom rule, a change-of-owner integration test, and the template "from the start" test. Checked on 2026-11-28: API integration 1,175 passed (4 skipped, 94 files), API unit 334, web 565, `pnpm build` green, and the migration proof holds. The proof's last step, the general-ledger check, was added after the full run and passed on its own against the updated store. A full rerun of the script as committed was stopped by Claude Code for low memory, so run it once before a release.
+Tests: three season suites (11, 12 and 11 tests), a screen test for the general ledger (2), a rent test for the season fee on a custom rule, a change-of-owner integration test, and the template "from the start" test. Checked on 2026-11-28: API integration 1,175 passed (4 skipped, 94 files), API unit 334, web 565, `pnpm build` green, and the migration proof holds. The full proof as committed, its general-ledger step included, ran on GitHub (Proof workflow) on 2026-12-01 and 2026-12-02 and holds.
 
 ## 4. Moving existing clients safely
 
@@ -495,7 +496,7 @@ Tests: three season suites (11, 12 and 11 tests), a screen test for the general 
 - Every stage is expand-only and goes through `deploy.ts`. New columns are optional or have defaults. Nothing is dropped until a later release.
 - Every stage's migration sets the new settings to values that reproduce what the store does today. A client sees a change only where this plan lists one.
 - Before any promote: take a backup, run the update on a copy first, and compare the three totals (stock, client balances, trial balance).
-- Before each release, run `scripts/migration-proof.sh` on the dev box. It updates a season-sized v0.6.2 store with the release's own `db:deploy` and fails unless every figure is unchanged and each data step did its job (Stage 10 as built). `scripts/migration-snapshot.sql` takes the same fingerprints of any database, so it can also check the restored backup.
+- Before each release, run the **Proof** workflow on `main` (GitHub, Actions, Proof, Run workflow). It runs the browser walkthroughs and `scripts/migration-proof.sh`, which updates a season-sized v0.6.2 store with the release's own `db:deploy` and fails unless every figure is unchanged and each data step did its job (Stage 10 as built). `scripts/migration-snapshot.sql` takes the same fingerprints of any database, so it can also check the restored backup.
 - No migration or script is run on a real client database without the owner's word. Promoting and merging to `main` stay the owner's decisions.
 - The migration is tested on generated data only (owner decision). This is weaker than a real copy: generated data has no odd cases such as a client's hand-made corrections. The first real update should therefore be run on a restored backup before the live box.
 
@@ -516,16 +517,16 @@ Tests: three season suites (11, 12 and 11 tests), a screen test for the general 
 | Audit | Done 2026-11-16 | same | `docs/31`; timings on generated data |
 | Redesign plan | Approved 2026-11-16 ("go ahead"); section 5 not answered, recommended defaults in use | same | this file |
 | 0 Stop the losses | Done, merged 2026-11-17 (PR #53) | `redesign/stage-0-stop-losses` | see "Stage 0 as built"; general-ledger paging moved to Stage 10 (done there) |
-| 1 Dated settings | Built 2026-11-17, PR #54 open, CI green, **not merged** | `redesign/stage-1-dated-settings` (on top of Stage 0) | see "Stage 1 as built" |
-| 2 Goods and units | Built 2026-11-18, PR #55 open, **not merged** | `redesign/stage-2-goods-units` (on top of Stage 1) | see "Stage 2 as built" |
-| 3 Rent | Built 2026-11-19, PR #56 open, **not merged** | `redesign/stage-3-rent` (on top of Stage 2) | see "Stage 3 as built" |
-| 4 Client terms, arhti, peshgi | Built 2026-11-20, PR #57 open, **not merged** | `redesign/stage-4-client-terms` (on top of Stage 3) | see "Stage 4 as built"; advance at arrival moved to Stage 8 |
-| 5 Tax | Built 2026-11-21, PR #58 open, **not merged** | `redesign/stage-5-tax` (on top of Stage 4) | see "Stage 5 as built" |
-| 6 Papers, numbers, words, language | Built 2026-11-22, PR #59 open, **not merged** | `redesign/stage-6-papers` (on top of Stage 5) | see "Stage 6 as built"; Urdu covers two forms and is unchecked |
-| 7 Fields, approvals, roles | Built 2026-11-22, PR #60 open, **not merged** | `redesign/stage-7-fields` (on top of Stage 6) | see "Stage 7 as built" |
-| 8 Missing trade features | Built 2026-11-23, PR #61 open, **not merged** | `redesign/stage-8-trade-features` (on top of Stage 7) | see "Stage 8 as built"; compensation, selling for a client and advance at arrival wait on the questionnaire |
-| 9 Templates and import | Built 2026-11-24, PR #62 open, **not merged** | `redesign/stage-9-templates-import` (on top of Stage 8) | see "Stage 9 as built" |
-| 10 Proof | Built 2026-11-28, PR #63 open, **not merged** | `redesign/stage-10-proof` (on top of Stage 9) | see "Stage 10 as built": three seasons, migration proof from v0.6.2, timings, general-ledger paging; period bills with accrual stay refused |
+| 1 Dated settings | Built 2026-11-17, merged 2026-12-02 (PR #54) | `redesign/stage-1-dated-settings` (on top of Stage 0) | see "Stage 1 as built" |
+| 2 Goods and units | Built 2026-11-18, merged 2026-12-02 (PR #55) | `redesign/stage-2-goods-units` (on top of Stage 1) | see "Stage 2 as built" |
+| 3 Rent | Built 2026-11-19, merged 2026-12-02 (PR #56) | `redesign/stage-3-rent` (on top of Stage 2) | see "Stage 3 as built" |
+| 4 Client terms, arhti, peshgi | Built 2026-11-20, merged 2026-12-02 (PR #57) | `redesign/stage-4-client-terms` (on top of Stage 3) | see "Stage 4 as built"; advance at arrival moved to Stage 8 |
+| 5 Tax | Built 2026-11-21, merged 2026-12-02 (PR #58) | `redesign/stage-5-tax` (on top of Stage 4) | see "Stage 5 as built" |
+| 6 Papers, numbers, words, language | Built 2026-11-22, merged 2026-12-02 (PR #59) | `redesign/stage-6-papers` (on top of Stage 5) | see "Stage 6 as built"; Urdu covers two forms and is unchecked |
+| 7 Fields, approvals, roles | Built 2026-11-22, merged 2026-12-02 (PR #60) | `redesign/stage-7-fields` (on top of Stage 6) | see "Stage 7 as built" |
+| 8 Missing trade features | Built 2026-11-23, merged 2026-12-02 (PR #61) | `redesign/stage-8-trade-features` (on top of Stage 7) | see "Stage 8 as built"; compensation, selling for a client and advance at arrival wait on the questionnaire |
+| 9 Templates and import | Built 2026-11-24, merged 2026-12-02 (PR #62) | `redesign/stage-9-templates-import` (on top of Stage 8) | see "Stage 9 as built" |
+| 10 Proof | Built 2026-11-28, merged 2026-12-02 (PR #63) | `redesign/stage-10-proof` (on top of Stage 9) | see "Stage 10 as built": three seasons, migration proof from v0.6.2, timings, general-ledger paging; period bills with accrual stay refused |
 
 **To continue in a later session:** every stage is built (2026-11-28). What is left is the owner's:
 1. Verify the GitHub email, so stages 4 to 10 can be pushed.
