@@ -477,7 +477,7 @@ Tests: `templates.test.ts` (17), `template.integration.test.ts` (7, three fresh 
   - **The lot page and a client's ledger and statement take a few milliseconds more**, still well under 0.05 s. They now also show peshgi, corrections and client terms.
   - **The owner's reports are about where they were.** Profit and loss and the balance sheet vary most from run to run (see "Not done").
 
-- **The browser walkthroughs (Playwright) now run on GitHub**, in the Proof workflow (`.github/workflows/proof.yml`), because this machine is too short of memory to run them. Their first run (2026-12-01) found one failure from the redesign: Stage 2 renamed the rack field to "Quantity picked from", and the dispatch walkthrough still asked for "Bags picked from" (fixed on Stage 2). It also found eight mistakes in four old walkthroughs (WF-02, WF-04, WF-07, WF-08) that fail the same way on v0.9.0: a lot, loan or invoice number looked for as text when the page shows it twice; old field names (`amount_pkr` for `allocated_amount_pkr`, `id` for `transfer_id`); the room list read without its data envelope; a repayment sent without its required cash account; the accountant adding a surcharge, which needs a manager; and a surcharge expected on the overdue bill, when since docs/25 it is a bill of its own. No app code changed. Result on 2026-12-02: 23 passed, 1 skipped (WF-05, deferred since phase 6).
+- **The browser walkthroughs (Playwright) now run on GitHub**, in the Proof workflow (`.github/workflows/proof.yml`), because this machine is too short of memory to run them. Their first run (2026-12-01) found one failure from the redesign: Stage 2 renamed the rack field to "Quantity picked from", and the dispatch walkthrough still asked for "Bags picked from" (fixed on Stage 2). It also found nine mistakes in four old walkthroughs (WF-02, WF-04, WF-07, WF-08) that fail the same way on v0.9.0: a lot, loan or invoice number looked for as text when the page shows it twice; old field names (`amount_pkr` for `allocated_amount_pkr`, `id` for `transfer_id`); the room list read without its data envelope; a repayment sent without its required cash account; the accountant adding a surcharge, which needs a manager; and a surcharge expected on the overdue bill, when since docs/25 it is a bill of its own. No app code changed. Result on 2026-12-02: 23 passed, 1 skipped (WF-05, deferred since phase 6).
 
 - **The season tests do not depend on the day they run.** The plain monthly rule counts 30-day months (`Math.ceil(days / 30)`), and both custom-rule templates set `month_counting: 'DAYS_30'`. Every date in the tests is a number of days before today, so the month counts are the same on any run date. Season 1 passed on 2026-11-19 and again on 2026-11-28.
 
@@ -502,6 +502,15 @@ Tests: three season suites (11, 12 and 11 tests), a screen test for the general 
 
 ## 5. Decisions needed from the owner
 
+**Answered on 2026-12-07** (the owner, after v0.10.0 was tagged):
+- 1 and 2: keep the defaults as shipped in v0.10.0. The seller is billed at a change of owner, and the desk is warned when goods held against unpaid peshgi are booked out. Each store can change both in Settings.
+- 3: overtaken. Stage 0 shipped inside v0.10.0 with everything else, so there is no separate v0.9.1.
+- 4: yes. Once a munshi has checked the Urdu on the arrival and withdrawal forms, the munshi's other screens come next (dispatch desk, gate, client page, lists), and the accountant's screens later.
+- 5: yes. The tax-registered Sindh store stays the third template.
+- 6: still open. Which stores get the questionnaire, and by when, is the owner's to arrange.
+
+The questions as they were asked:
+
 1. **Change of owner, default rule.** Seller is billed up to that day, or buyer takes over the unbilled rent? (Recommended default: seller is billed; the store can change it.)
 2. **Unpaid peshgi when goods leave, default rule.** Allow, warn, or need a manager? (Recommended: warn.)
 3. **Stage 0 as its own release.** Ship the fixes as v0.9.1 ahead of the redesign, so they can be promoted with the rest of v0.9.0? (Recommended: yes.)
@@ -515,7 +524,7 @@ Tests: three season suites (11, 12 and 11 tests), a screen test for the general 
 |---|---|---|---|
 | Research: domain brief, glossary, questionnaire | Done 2026-11-16 | `redesign/domain-and-audit` | `docs/29`, `docs/30` |
 | Audit | Done 2026-11-16 | same | `docs/31`; timings on generated data |
-| Redesign plan | Approved 2026-11-16 ("go ahead"); section 5 not answered, recommended defaults in use | same | this file |
+| Redesign plan | Approved 2026-11-16 ("go ahead"); section 5 answered 2026-12-07 (defaults kept) | same | this file |
 | 0 Stop the losses | Done, merged 2026-11-17 (PR #53) | `redesign/stage-0-stop-losses` | see "Stage 0 as built"; general-ledger paging moved to Stage 10 (done there) |
 | 1 Dated settings | Built 2026-11-17, merged 2026-12-02 (PR #54) | `redesign/stage-1-dated-settings` (on top of Stage 0) | see "Stage 1 as built" |
 | 2 Goods and units | Built 2026-11-18, merged 2026-12-02 (PR #55) | `redesign/stage-2-goods-units` (on top of Stage 1) | see "Stage 2 as built" |
