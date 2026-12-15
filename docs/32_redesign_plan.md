@@ -498,6 +498,7 @@ Tests: three season suites (11, 12 and 11 tests), a screen test for the general 
 - Before any promote: take a backup, run the update on a copy first, and compare the three totals (stock, client balances, trial balance).
 - Before each release, run the **Proof** workflow on `main` (GitHub, Actions, Proof, Run workflow). It runs the browser walkthroughs and `scripts/migration-proof.sh`, which updates a season-sized v0.6.2 store with the release's own `db:deploy` and fails unless every figure is unchanged and each data step did its job (Stage 10 as built). `scripts/migration-snapshot.sql` takes the same fingerprints of any database, so it can also check the restored backup.
 - No migration or script is run on a real client database without the owner's word. Promoting and merging to `main` stay the owner's decisions.
+- **2026-12-15, the owner's decision for the one live box:** wipe it and install v0.10.0 fresh, starting empty, with nothing carried over. So the "restored backup first" step above did not apply that time. v0.10.0 was promoted to `:stable` the same day. The update path stays proven by the migration proof for any box that is updated in place later.
 - The migration is tested on generated data only (owner decision). This is weaker than a real copy: generated data has no odd cases such as a client's hand-made corrections. The first real update should therefore be run on a restored backup before the live box.
 
 ## 5. Decisions needed from the owner
