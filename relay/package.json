@@ -1,0 +1,21 @@
+{
+  "name": "coldchain-assistant-relay",
+  "private": true,
+  "type": "module",
+  "description": "The Help assistant's relay (docs/33): holds the free model's key, the shared daily quota, and the insights. Deployed with the cf CLI; not part of the pnpm workspace or the client package.",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "jose": "^6.1.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.1.1",
+    "@cloudflare/workers-types": "^4.20251201.0",
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8",
+    "vitest": "^3.2.4"
+  }
+}

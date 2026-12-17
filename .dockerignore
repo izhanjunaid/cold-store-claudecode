@@ -41,3 +41,6 @@ phases
 **/*.log
 .DS_Store
 Thumbs.db
+
+# The Help assistant relay is a separate Cloudflare Worker (docs/33), never part of the images.
+relay
