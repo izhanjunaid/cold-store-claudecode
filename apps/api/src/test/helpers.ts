@@ -40,6 +40,7 @@ import { setupRoutes } from '../modules/setup/setup.controller';
 import { permissionsRoutes } from '../modules/permissions/permissions.controller';
 import { auditRoutes } from '../modules/audit/audit.controller';
 import { notificationRoutes } from '../modules/notifications/notifications.controller';
+import { assistantRoutes } from '../modules/assistant/assistant.controller';
 import { systemRoutes } from '../modules/system/system.controller';
 import type { FastifyInstance } from 'fastify';
 
@@ -108,6 +109,7 @@ async function buildTestApp(): Promise<FastifyInstance> {
   await testApp.register(permissionsRoutes);
   await testApp.register(auditRoutes);
   await testApp.register(notificationRoutes);
+  await testApp.register(assistantRoutes);
   await testApp.register(systemRoutes);
   return testApp;
 }
