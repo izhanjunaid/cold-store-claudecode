@@ -1,4 +1,4 @@
-// Copy non-TS assets (PDF HTML/Handlebars templates) into dist after `tsc`.
+// Copy non-TS assets (PDF HTML/Handlebars templates, the Help assistant's guide) into dist after `tsc`.
 // tsc only emits .js/.d.ts, so the templates that pdf.service reads via readFileSync
 // (dist/modules/pdf/templates/*.html) are otherwise missing in the built image and
 // every PDF endpoint 500s with ENOENT. Cross-platform, no extra dependencies.
@@ -8,14 +8,14 @@ import { fileURLToPath } from 'node:url';
 
 const apiRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-for (const module of ['pdf', 'mail']) {
-  const src = join(apiRoot, 'src', 'modules', module, 'templates');
-  const dest = join(apiRoot, 'dist', 'modules', module, 'templates');
+for (const [module, folder] of [['pdf', 'templates'], ['mail', 'templates'], ['assistant', 'guide']]) {
+  const src = join(apiRoot, 'src', 'modules', module, folder);
+  const dest = join(apiRoot, 'dist', 'modules', module, folder);
 
   if (existsSync(src)) {
     cpSync(src, dest, { recursive: true });
-    console.log(`[copy-templates] ${module} templates -> ${dest}`);
+    console.log(`[copy-templates] ${module} ${folder} -> ${dest}`);
   } else {
-    console.warn(`[copy-templates] no templates dir at ${src} (skipped)`);
+    console.warn(`[copy-templates] no ${folder} dir at ${src} (skipped)`);
   }
 }
