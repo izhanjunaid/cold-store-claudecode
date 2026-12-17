@@ -69,6 +69,16 @@ export const URDU: Record<string, string> = {
   "Today's free questions are used up. Try again tomorrow.": 'آج کے مفت سوال ختم ہو گئے۔ کل دوبارہ پوچھیں۔',
   'Help could not answer right now. Please try again.': 'مدد ابھی جواب نہیں دے سکی۔ دوبارہ کوشش کریں۔',
   'Your question goes to a free AI service and to the ColdChain developer. Names this store has on record, and numbers, are removed first.': 'آپ کا سوال ایک مفت اے آئی سروس اور کولڈ چین بنانے والے کو جاتا ہے۔ اس سٹور کے ریکارڈ میں موجود نام اور نمبر پہلے ہٹا دیے جاتے ہیں۔',
+  'Help assistant': 'مدد (اسسٹنٹ)',
+  'Help assistant on': 'مدد چالو ہے',
+  'Connection code': 'کنکشن کوڈ',
+  Saved: 'محفوظ ہے',
+  Save: 'محفوظ کریں',
+  'Help settings saved': 'مدد کی سیٹنگ محفوظ ہو گئی',
+  'Enter the connection code first.': 'پہلے کنکشن کوڈ لکھیں۔',
+  'Given by the ColdChain developer. Leave empty to keep the saved code.': 'یہ کولڈ چین بنانے والا دیتا ہے۔ محفوظ کوڈ رکھنے کے لیے خالی چھوڑ دیں۔',
+  'Answers questions about ColdChain in English, Urdu and Roman Urdu.': 'کولڈ چین کے بارے میں انگریزی، اردو اور رومن اردو میں سوالوں کے جواب دیتا ہے۔',
+  'When this is on, questions typed into Help are sent to a free AI service and to the ColdChain developer. Names this store has on record (clients, staff, drivers, markas) and numbers are removed first. A name spelled differently from your records, or an amount written in words, is not removed. Store records are never sent.': 'جب یہ چالو ہو تو مدد میں لکھے گئے سوال ایک مفت اے آئی سروس اور کولڈ چین بنانے والے کو جاتے ہیں۔ اس سٹور کے ریکارڈ میں موجود نام (گاہک، عملہ، ڈرائیور، مارکے) اور نمبر پہلے ہٹا دیے جاتے ہیں۔ ریکارڈ سے مختلف ہجے والا نام، یا الفاظ میں لکھی رقم، نہیں ہٹتی۔ سٹور کا ریکارڈ کبھی نہیں بھیجا جاتا۔',
 };
 
 const KEY = 'coldchain.language';
