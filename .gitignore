@@ -19,7 +19,10 @@ update.ps1.new
 /client-config.json
 /client-config.*.json
 test-results/
+playwright-report/
 .playwright-mcp/
+.superpowers/
+.impeccable/
 .playwright-cli/
 .claude/skills/playwright-cli/
 cloudflared.exe

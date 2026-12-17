@@ -18,7 +18,7 @@
 - **Run**: `turbo test:web`
 
 ### E2E Tests (Playwright)
-- **Target**: All 7 critical workflows from docs/12_e2e_workflows.md
+- **Target**: the 7 critical workflows from docs/12_e2e_workflows.md (WF-01 to WF-08), plus 8 dispatch, gate, weight and season walkthroughs: 15 spec files. On GitHub they run in the Proof workflow
 - **Location**: `apps/web/e2e/` (config at repo root `playwright.config.ts`)
 - **Run**: `pnpm e2e` (or `pnpm e2e:ui` for the inspector). On GitHub: the **Proof** workflow (`.github/workflows/proof.yml`, Actions, Run workflow) runs every spec against dev servers on ubuntu-24.04, with traces uploaded; use it when the dev box is short of memory.
 - **Requirements**: API server must be launched with `ALLOW_TEST_RESET=1` and `NODE_ENV != production`. The Playwright config auto-spawns both dev servers with the env var set; no manual launch is needed locally. The test-only route `POST /v1/_test/reset` truncates operational rows for the e2e facility (id `0000…0001`) and is double-guarded against production registration.
@@ -27,7 +27,7 @@
   - `wf-02-ownership-transfer.spec.ts` — WF-02 Mid-Storage Ownership Transfer
   - `wf-03-partial-withdrawal.spec.ts` — WF-03 Partial Withdrawal w/ Service Charges
   - `wf-04-full-withdrawal-settlement.spec.ts` — WF-04 Full Withdrawal & Settlement
-  - `wf-05-quality-spoilage.spec.ts` — WF-05 Quality / Spoilage (`fixme`'d; M6 deferred)
+  - `wf-05-quality-spoilage.spec.ts` — WF-05 Quality / Spoilage (`fixme`: still an empty placeholder; count corrections, built in redesign Stage 8, can now be walked here)
   - `wf-06-month-end.spec.ts` — WF-06 Month-End Financial Reconciliation
   - `wf-07-peshgi.spec.ts` — WF-07 Peshgi Loan Issue & Recovery
 
@@ -371,8 +371,8 @@ turbo test:coverage
 | API endpoints | 100% | Supertest + Vitest |
 | Zod schemas | 100% | Vitest |
 | UI components | >60% | React Testing Library |
-| E2E workflows | 7/7 | Playwright |
-| DB migrations | Up + down | Prisma CLI |
+| E2E walkthroughs | 15 specs (WF-05 a placeholder) | Playwright, Proof workflow |
+| DB migrations | Up only (expand-only releases); proven from v0.6.2 | Prisma CLI, `scripts/migration-proof.sh` |
 
 > Live suite after Owner Equity (2026-09-11, `feat/partner-model`): **237 unit + 665 integration (api) + 207 unit (web) green**.
 > New this line: partner records and their accounts (9 integration), profit allocation (11 unit + 6 integration),

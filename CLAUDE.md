@@ -6,7 +6,7 @@ Guidance for Claude Code in this repository. This file is the short core that ev
 
 **ColdChain** is an operational management platform for agricultural cold storage facilities in Pakistan's mandi (wholesale market) supply chain. One facility in Lahore runs it in production. The system is fully built and in production-hardening.
 
-- **`PROGRESS.md` is the live source of truth** for the current phase, active task and blockers. Read only its `## Current Status` section (the first ~245 lines; the file is 150 KB). **`TESTING.md`** has the test strategy and live pass counts.
+- **`PROGRESS.md` is the live source of truth** for the current phase, active task and blockers. Read only its `## Current Status` section (the first ~275 lines; the file is 150 KB). What is still open after v0.10.0 is `docs/32` section 7. **`TESTING.md`** has the test strategy and live pass counts.
 - `docs/01-15` are the original design spec and remain the reference for intent. Later docs record audits and features as built (see the map below).
 
 ## Architecture (as built)
@@ -17,7 +17,7 @@ Guidance for Claude Code in this repository. This file is the short core that ev
 - **Audit-first**: append-only `audit_log`; DB triggers also make posted journal entries and financial tables immutable.
 - **Dual ledger**: `book_type` enum. KATCHI is mutable informal records (write: OWNER only, read: MANAGER+). PACCI is immutable official records and the default everywhere.
 - **REST API**: all endpoints under `/v1/`.
-- **RBAC roles**: OWNER, MANAGER, ACCOUNTANT, OPERATOR, SECURITY (`docs/07_user_roles_permissions.md`).
+- **RBAC roles**: OWNER, MANAGER, ACCOUNTANT, OPERATOR, SECURITY, VIEWER (`packages/shared/src/permissions.ts`; `docs/07_user_roles_permissions.md`).
 
 ## Rules that apply everywhere
 
@@ -27,7 +27,7 @@ Each line is the rule; the named rule file has the reasons and the detail. Read 
 - **"Room" in the UI = `chamber` in code, DB and API.** Only labels changed: routes stay `/v1/chambers`, the model stays `Chamber`, settings keys stay `chamber_*`. Racks live in `racks` / `lot_rack_placements` / `lot_movements`. A lot's bags may span several racks of its room, unallocated bags are "Unplaced", rack capacity only warns (hard capacity is at room level), and inter-room moves are whole-lot only (`Lot.chamberId` is authoritative).
 
 **API** (`.claude/rules/api.md`)
-- Guard routes with `app.requirePermission('<key>')` (registry: `packages/shared/src/permissions.ts`), never `requireMinRole(` (fails CI). A few fixed seniority rules stay outside the matrix and use `roleAtLeast`: KATCHI, backdating, and the gate's manager controls. Web gates with `can(user, key)`.
+- Guard routes with `app.requirePermission('<key>')` (registry: `packages/shared/src/permissions.ts`), never `requireMinRole(` (fails CI). A few fixed seniority rules stay outside the matrix and use `roleAtLeast`: KATCHI, future dates, third-party release, the peshgi manager booking, and the gate's manager controls. Backdating is the `entries.backdate` permission. Web gates with `can(user, key)`.
 - Advisory locks only through `advisoryXactLock()` (`apps/api/src/common/advisory-lock.ts`); a raw `pg_advisory_*` fails CI. In a concurrency test, assert the loser.
 - Raw SQL never touches a row-level-secured table (`users`, `facilities`, `refresh_tokens`, `audit_log`, `otp_codes`); read those through model queries. The integration suite runs as the table owner and cannot show the failure.
 - Server "today" is `businessDate()` (Asia/Karachi, `packages/shared/src/fiscal.ts`), never `setHours(0,0,0,0)` or `toISOString().slice(0,10)`. Web form defaults use `localIsoDate()`. Plates compare through `normalizePlate()`.
@@ -48,7 +48,7 @@ Each line is the rule; the named rule file has the reasons and the detail. Read 
 - **Releases are expand-only**: new columns nullable or defaulted, each `ALTER TYPE … ADD VALUE` alone in its file, constraints `NOT VALID` first, drops wait one release.
 - Anything a release must do to a client database goes in `packages/db/prisma/deploy.ts`, never a hand-run script. `syncChartOfAccounts()` is INSERT-only.
 - `docker-compose.yml`, `Caddyfile`, `scripts/app-role.sql` and `update.ps1` ship inside the api image and are a matched pair with it; a rollback reverts both.
-- **Trunk is `main` (protected).** Branch → PR → CI green → squash merge → tag `vX.Y.Z` → **Promote to stable** workflow. Client boxes track `:stable` only; `:latest` must never point at a facility.
+- **Trunk is `main` (protected).** Branch → PR → CI green → squash merge → run the **Proof** workflow on `main` (browser walkthroughs + migration proof from v0.6.2, on GitHub) → tag `vX.Y.Z` → **Promote to stable** workflow. Client boxes track `:stable` only; `:latest` must never point at a facility.
 - **CI gates `pnpm build` and the integration suite, not just unit tests.** Run `pnpm build` before calling work done: only `next build` catches a `page.tsx` that exports more than `default` and metadata.
 
 **Web** (`.claude/rules/web.md`)
@@ -57,8 +57,8 @@ Each line is the rule; the named rule file has the reasons and the detail. Read 
 - If `node_modules` is hollow after a build on Windows (`Cannot find module 'next/dist/...'`), repair with `pnpm install --frozen-lockfile --force`.
 
 **Branches and worktrees**
-- Confirm the branch first (`git branch --show-current`). Squash-merged branches are deleted, so `git branch -r` shows only what is live.
-- `ui-revamp/04-operations` is the one unmerged UI-revamp module (one commit ahead of `main`, no open PR). Module `05` (admin/settings/auth) has no commits: start it from `main`.
+- Confirm the branch first (`git branch --show-current`). Delete a branch once it is squash-merged.
+- Parked, unmerged work (owner decides; see `docs/32` section 7): `phase/18-auth-modernization` (two-factor login, argon2id, token reuse detection), `feat/gate-pass-documents` (local only), `ui-revamp/04-operations` (screens since rewritten). Each also has an `archive/*` tag.
 - Create worktrees **outside** the repo (`git worktree add C:\wt\cold-store-<name> <branch>`), never under `.claude/worktrees/`. Remove them with `cmd /c rmdir /s /q`, not PowerShell `Remove-Item -Recurse` (it follows pnpm junctions).
 
 ## Modules
@@ -70,7 +70,7 @@ Each line is the rule; the named rule file has the reasons and the detail. Read 
 | M3 | Ownership Transfer | Mid-storage ownership changes (full/partial) with chain history |
 | M4 | Outbound & Dispatch | Withdrawals, weigh-out, invoices, dispatch notes |
 | M5 | Billing Engine | Configurable rates and tariffs, service charges, invoices |
-| M6 | Quality & Spoilage | Inspections, damage records, lot quantity adjustments |
+| M6 | Quality & Spoilage | Count corrections: shortage, rot, wrong count, unclaimed goods (inspections not built) |
 | M7 | Financial Ledger | AR/AP, payments, receivables aging, credit limits, full accounting |
 | M8 | Chamber Management | Rooms and racks, capacity, occupancy |
 | M9 | Reporting | Dashboards, aging, inventory, financial statements |
@@ -97,6 +97,9 @@ Each line is the rule; the named rule file has the reasons and the detail. Read 
 | `26_fast_dispatch.md` | Fast dispatch (v0.8.0): owner decisions D1–D4, the owner switches, upgrade notes |
 | `27_weight_optional.md` | Weight optional everywhere |
 | `28_c3.md` | Gate safety, papers (PDF tabs), the managers' waiting list, Allow; owner decisions, known limits |
+| `29_domain_brief.md`, `30_questionnaire.md` | How the trade works and the glossary; the questionnaire for owners and munshis (Urdu and English) |
+| `31_module_audit.md` | Audit of every module against the trade (finding IDs used everywhere since), with timings |
+| `32_redesign_plan.md` | The redesign: plan, each stage "as built", owner decisions (§5), progress (§6), **what is left (§7)** |
 
 ## Domain Terminology
 

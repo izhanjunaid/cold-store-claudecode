@@ -4,7 +4,7 @@ Written 2026-11-16. This is both the plan and the progress file. A later session
 
 Read with `docs/29_domain_brief.md` (how the trade works), `docs/30_questionnaire.md` (what is still to be confirmed) and `docs/31_module_audit.md` (what is wrong; finding IDs such as T-1 refer to it).
 
-**Status: waiting for the owner's approval. Nothing in this plan has been built.**
+**Status: built and released.** Stages 0 to 10 are merged (PRs #53 to #63), released as v0.10.0, and promoted to `:stable` on 2026-12-15. What is still open is in section 7.
 
 ## 1. The aim
 
@@ -492,7 +492,7 @@ Tests: three season suites (11, 12 and 11 tests), a screen test for the general 
 
 ## 4. Moving existing clients safely
 
-- Client boxes run v0.6.2. Versions 0.7.0 to 0.9.0 are tagged and not promoted.
+- Client boxes run v0.10.0 (`:stable` since 2026-12-15). Until then they ran v0.6.2; versions 0.7.0 to 0.9.0 were tagged and never promoted.
 - Every stage is expand-only and goes through `deploy.ts`. New columns are optional or have defaults. Nothing is dropped until a later release.
 - Every stage's migration sets the new settings to values that reproduce what the store does today. A client sees a change only where this plan lists one.
 - Before any promote: take a backup, run the update on a copy first, and compare the three totals (stock, client balances, trial balance).
@@ -538,12 +538,113 @@ The questions as they were asked:
 | 9 Templates and import | Built 2026-11-24, merged 2026-12-02 (PR #62) | `redesign/stage-9-templates-import` (on top of Stage 8) | see "Stage 9 as built" |
 | 10 Proof | Built 2026-11-28, merged 2026-12-02 (PR #63) | `redesign/stage-10-proof` (on top of Stage 9) | see "Stage 10 as built": three seasons, migration proof from v0.6.2, timings, general-ledger paging; period bills with accrual stay refused |
 
-**To continue in a later session:** every stage is built (2026-11-28). What is left is the owner's:
-1. Verify the GitHub email, so stages 4 to 10 can be pushed.
-2. Decide the merge order, from PR #54 on.
-3. Decide the release, and answer section 5.
+**To continue in a later session:** see section 7 for what is left.
 
 Local tools:
 - `scripts/perf-seed.sql` fills a throwaway database (`coldchain_perf`) with a season.
 - `scripts/perf-time.mjs` times the screens.
 - `scripts/migration-proof.sh` proves an update from v0.6.2 on that season.
+
+## 7. What is left after v0.10.0 (2026-12-17)
+
+v0.10.0 is promoted to `:stable`, and the one live box is being reinstalled fresh. Everything below is still open. Each line cites where the detail is.
+
+**A. Needs the owner, clients or the accountant**
+- **The questionnaire** (section 5, Q6: which stores, by when). Waiting on it:
+  - booking of space (S-6);
+  - rent by weight (B-1);
+  - advance rent at arrival;
+  - selling for a client (X-1);
+  - palledari at arrival (W-3);
+  - bardana sales (X-3);
+  - peshgi markup and due date (P-3);
+  - paying a client for a loss the store bears (A-5, Q24);
+  - paper copies (D-1);
+  - the owner's daily reports (F-4);
+  - real unit weights and crate space.
+- **A munshi reads the Urdu** on the arrival and withdrawal forms and in the questionnaire. Then the munshi's other screens get Urdu (section 5, Q4).
+- **The accountant:**
+  - gratuity (docs/20 P2-9);
+  - the owners' profit-sharing ratio;
+  - the IFRS for SMEs transition (docs/20);
+  - docs/25 section 10: R-32, R-41, C-35 and year-end appropriation;
+  - the tax part of a bad-debt write-off (TX-4);
+  - joining period bills with the revenue accrual (Stage 10 "Not done").
+- **Go-live on the fresh box** (runbook `dist/SETUP-STEPS.md`):
+  - the template;
+  - store details;
+  - document numbers;
+  - real prices and room sizes;
+  - staff;
+  - revenue accrual on or off (period bills are refused while it is on);
+  - a real print;
+  - `logs/update.log` sent back.
+- **Parked branches to decide:**
+  - `phase/18-auth-modernization`: two-factor login, argon2id, refresh-token reuse detection. Never merged, and no other doc mentions it. Tag `archive/phase-18-auth-modernization`.
+  - `feat/gate-pass-documents`: the receipt and dispatch note as the gate passes (docs/31 G-2). Now a rewrite, not a merge. Local only; tag `archive/gate-pass-documents`.
+  - `ui-revamp/04-operations`: a density pass over screens that have since been rewritten.
+
+**B. Engineering still open** (docs/31 finding IDs)
+- **Papers:**
+  - per-paper choices (D-1);
+  - a logo;
+  - client tax numbers on screens and bills (PA-4; promised in the Stage 5 heading, not built).
+- **Rent and billing:**
+  - one rounding rule for every rent type (B-5);
+  - a voided seller bill still leaves the lot marked season-billed (Stage 0 note);
+  - the seller's bill at a change of owner stays a draft (T-3, High);
+  - a transfer resets the billing party (T-5);
+  - bills have no due date (PA-3);
+  - "per bag" wording on service charges;
+  - no revenue-account picker on the goods screen (S-2).
+- **Receipts, credit and tax:**
+  - the server does not allocate oldest-first (A-2);
+  - no refund beyond what is owed (A-3);
+  - cheque clearing goes to one bank only (A-4);
+  - withheld tax is never cleared (TX-3);
+  - no tax-inclusive prices, and no tax rule limited to certain charges (TX-2).
+- **Speed:**
+  - the dashboard and receivables aging still read the whole season (about 2 s);
+  - the statement, cash flow and seasonal summary load whole history (F-2);
+  - the desk preview runs several queries per line (F-3).
+- **Gate:** the guard's arrival count is not compared with the lots, and several lots cannot share one count (G-1).
+- **Other:**
+  - weight proration ignores count corrections;
+  - party types and grades are fixed in code (PA-1, S-7);
+  - a lot has no season (S-5);
+  - no room temperature alerts (R-2);
+  - some settings have no screen (C-2).
+- **Tests:**
+  - WF-05 can now be written, since count corrections exist;
+  - the skipped suite at `accounting-hardening.integration.test.ts:481` is obsolete (opening balances exist, and its guard was replaced);
+  - two lock tests cannot fail (R-23; solo party credit);
+  - `update.ps1` has never been run end to end on a real box by a test.
+
+**C. Code health** (sweep of 2026-12-17; none of these is a bug today)
+- **Lint runs nowhere.** CI has no lint step, and only the web app has an ESLint config.
+- **The API-to-web response contract is untyped.** About 15 API services use `any` formatters, and the web has 263 page-local types while the shared response schemas sit unused.
+- **Rules copied by hand into the web:** `invoiceTotals` (two checkout sheets) and the dispatch-readiness rule (`NOT_READY` in `dispatch-checkout.service.ts`, plus three web checks). Move both into `packages/shared`.
+- **Ledger sums outside `ledger.ts`:** four are written by hand (GST settlement, chart deactivation, the withholding-tax opening, the supplier-statement opening). Three more need a source filter that `ledger.ts` does not have yet.
+- **Big mixed files:**
+  - `dispatch-checkout.service.ts` (1,068 lines);
+  - `fixed-asset.service.ts`;
+  - `invoices/[id]/page.tsx`;
+  - `gate-pass.service.ts` (`clearOutwardInternal` is about 220 lines);
+  - `pdf.service.ts` (ten copied template loaders).
+- **Small duplicates:**
+  - `round2` is defined three times;
+  - the SQL plate normaliser is copied five times;
+  - there are two aging-bucket schemes;
+  - date formatting is only half moved to `toIsoDate()`.
+- **Dead code:**
+  - `packages/ui` (an empty stub, still wired into the web build);
+  - `packages/db/migrations` (a legacy file);
+  - about 25 unused shared exports;
+  - paths kept only for old data (DISPUTED weights, the old payment shape). With the box reinstalled fresh, these can go in a later release.
+
+Suggested next engineering release (v0.11), with no change a client would see:
+- lint in CI;
+- the shared rules;
+- the ledger sums;
+- splitting the dispatch service;
+- removing the dead code.

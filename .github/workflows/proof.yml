@@ -5,8 +5,6 @@ name: Proof
 # Run it before tagging a release: Actions → Proof → Run workflow (on main).
 on:
   workflow_dispatch:
-  push:
-    branches: ['redesign/stage-10-proof']
 
 env:
   JWT_SECRET: ci-test-secret
@@ -91,7 +89,7 @@ jobs:
           retention-days: 7
 
   migration-proof:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # same image as the e2e job and the release
     timeout-minutes: 60
     services:
       postgres:
