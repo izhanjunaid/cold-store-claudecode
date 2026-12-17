@@ -100,6 +100,7 @@ Each line is the rule; the named rule file has the reasons and the detail. Read 
 | `29_domain_brief.md`, `30_questionnaire.md` | How the trade works and the glossary; the questionnaire for owners and munshis (Urdu and English) |
 | `31_module_audit.md` | Audit of every module against the trade (finding IDs used everywhere since), with timings |
 | `32_redesign_plan.md` | The redesign: plan, each stage "as built", owner decisions (§5), progress (§6), **what is left (§7)** |
+| `33_assistant.md` | Help assistant: explain and guide on free models, the scrub, the relay |
 
 ## Domain Terminology
 

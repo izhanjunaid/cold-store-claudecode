@@ -124,6 +124,9 @@ export const PERMISSION_REGISTRY: PermissionDef[] = [
   { key: 'settings.manage', group: 'Administration', label: 'Manage settings', description: 'Edit facility settings, email and notifications.', defaultMinRole: 'OWNER', alwaysOwner: true },
   { key: 'permissions.manage', group: 'Administration', label: 'Manage permissions', description: 'Edit the role permission matrix.', defaultMinRole: 'OWNER', alwaysOwner: true },
   { key: 'audit.view', group: 'Administration', label: 'View activity log', description: 'View the facility activity (audit) log.', defaultMinRole: 'OWNER' },
+
+  // Help assistant (docs/33)
+  { key: 'assistant.use', group: 'Assistant', label: 'Use Help', description: 'Ask the Help assistant about screens, workflows and errors.', defaultMinRole: 'VIEWER' },
 ];
 
 export const ALL_PERMISSION_KEYS: string[] = PERMISSION_REGISTRY.map((p) => p.key);
