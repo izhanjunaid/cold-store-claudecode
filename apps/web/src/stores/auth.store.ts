@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { clearAssistantConversation } from '@/lib/assistant-storage';
 
 interface User {
   id: string;
@@ -33,6 +34,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   logout: () => {
+    clearAssistantConversation(); // a shared PC: the next person never sees this Help conversation
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
     localStorage.removeItem('facility_id');

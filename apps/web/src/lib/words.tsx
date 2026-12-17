@@ -55,6 +55,20 @@ export const URDU: Record<string, string> = {
   'Outbound date': 'نکاسی کی تاریخ',
   'Receiving party': 'مال لینے والا',
   'Dispatch Desk': 'نکاسی ڈیسک',
+  // Help assistant (docs/33). Unchecked Urdu: written by the developer, not yet read by a munshi.
+  'Help': 'مدد',
+  'Ask Help': 'مدد سے پوچھیں',
+  'Send': 'بھیجیں',
+  'Typing…': 'لکھ رہا ہے…',
+  'Helpful': 'مفید',
+  'Not helpful': 'مفید نہیں',
+  'Type in English, Urdu or Roman Urdu…': 'انگریزی، اردو یا رومن اردو میں لکھیں…',
+  'Ask how to do something on this screen, or why something was refused.': 'اس سکرین پر کوئی کام کیسے کریں، یا کوئی کام کیوں رُکا، پوچھیں۔',
+  'Help is switched off. The owner can switch it on in Settings → Assistant.': 'مدد بند ہے۔ مالک اسے سیٹنگز ← اسسٹنٹ میں چالو کر سکتا ہے۔',
+  'No internet right now. Everything else in ColdChain keeps working.': 'ابھی انٹرنیٹ نہیں ہے۔ کولڈ چین کا باقی سب کام چلتا رہے گا۔',
+  "Today's free questions are used up. Try again tomorrow.": 'آج کے مفت سوال ختم ہو گئے۔ کل دوبارہ پوچھیں۔',
+  'Help could not answer right now. Please try again.': 'مدد ابھی جواب نہیں دے سکی۔ دوبارہ کوشش کریں۔',
+  'Your question goes to a free AI service and to the ColdChain developer. Names this store has on record, and numbers, are removed first.': 'آپ کا سوال ایک مفت اے آئی سروس اور کولڈ چین بنانے والے کو جاتا ہے۔ اس سٹور کے ریکارڈ میں موجود نام اور نمبر پہلے ہٹا دیے جاتے ہیں۔',
 };
 
 const KEY = 'coldchain.language';

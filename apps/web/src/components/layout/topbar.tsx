@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Badge } from '@/components/ui/badge';
 import { useCommandPalette } from '@/components/layout/command-palette';
+import { HelpButton } from '@/components/assistant/assistant-provider';
 import { setLanguage, useWords } from '@/lib/words';
 
 interface FacilityMe {
@@ -52,6 +53,7 @@ export function Topbar() {
       </div>
 
       <div className="flex items-center gap-2">
+        <HelpButton />
         <Button
           variant="outline"
           size="sm"

@@ -1,6 +1,8 @@
 // Empty string => same-origin relative requests (production: web + API share one
 // origin behind Caddy). Unset => the dev default below. We use `??` (not `||`) so an
 // explicit empty value is preserved instead of falling back to localhost.
+import { setLastApiError } from './last-api-error';
+
 const API_URL = process.env['NEXT_PUBLIC_API_URL'] ?? 'http://localhost:3001';
 
 interface ApiOptions {
@@ -113,6 +115,10 @@ async function apiFetch(path: string, options: ApiOptions = {}, isRetry = false)
   const data = await res.json();
 
   if (!res.ok || !data.success) {
+    // Help explains the last refusal on this page (docs/33); its own refusals are not remembered.
+    if (!path.startsWith('/v1/assistant/')) {
+      setLastApiError({ code: data.error?.code ?? null, message: data.error?.message || 'Request failed', at: Date.now() });
+    }
     throw new ApiError(data.error?.message || 'Request failed', {
       code: data.error?.code ?? null,
       status: res.status,
