@@ -250,3 +250,36 @@ It is several projects. **This plan is Phase 1: explain and guide, plus the stuc
 - **Accounting review on real figures.**
 - **Streaming.**
 - **Per-store quota shares.**
+
+## As built (2026-12-17, branch `feat/assistant-1`)
+
+**Where it lives**
+- Box: `apps/api/src/modules/assistant/`.
+  - `scrub.ts` is the trust boundary: a word trie of the names the store holds, plus a `\p{Nd}` number rule; placeholders `[name N]` and `[num N]`, restored in the answer.
+  - `guide.ts` and `guide/*.md` (16 sections, shipped beside the compiled loader by `scripts/copy-templates.mjs`).
+  - `prompt.ts` (the six rules, the role and its screens, the guide sections for the page, the table of contents, the `read_guide` tool).
+  - `relay-client.ts`, `assistant.service.ts`, `assistant.controller.ts` (`POST /v1/assistant/ask`, `POST /v1/assistant/feedback`, `GET /v1/assistant/status`).
+  - `config.ts` (the owner's switch and the write-only relay token in `settings.assistant`).
+  - `error-counts.ts` (the onError hook, migration 0059 `api_error_daily`, and the ten-minute sender).
+- Web: `components/assistant/` (the panel and the Help button), `lib/last-api-error.ts`, `lib/assistant-storage.ts`, Settings → Assistant.
+- Relay: `relay/`, a Cloudflare Worker with D1, outside the pnpm workspace. See `relay/README.md` for deploying it.
+- Test set: `scripts/assistant-eval/` (30 questions and `run.mjs`).
+
+**Where it differs from the design above**
+- **No conversation is stored on the box.** The web panel keeps it per person in `sessionStorage` and clears it on sign-out.
+- **No generated error-code catalogue.** The page sends the exact message the person saw, and the guide's `common-refusals` section covers the frequent codes.
+- **Error counts come from an `onError` hook, not `onResponse`.** Only the error object carries the code. A refusal sent without throwing is not counted.
+- **Everything client-supplied is scrubbed.** That covers the screen labels and links, the store's renamed words and the error code too.
+- **Names shorter than 3 letters are not scrubbed** (a 2-letter marka such as "AK" passes). A name typed with more than 4 characters between its words is not matched.
+- **The relay records a question before checking the quota,** so a question refused for the daily limit still reaches `/admin` (status `limit`). A per-minute 429 from OpenRouter is passed on as `DAILY_LIMIT_REACHED` without using up the day.
+
+**Before the release that ships Help (owner)**
+- Set `DEFAULT_RELAY_URL` in `apps/api/src/modules/assistant/relay-client.ts` to the relay's address. Empty means "not connected".
+- Deploy the relay per its README. The installed `cf` v0.15.0 builds the Worker bundle but stops at its own packaging step (it expects Build Output v0, and the current Vite plugin writes v1), so update `cf` first.
+- Run the test set on the two free candidates, record the scores here, pick the model, and have a native Urdu speaker read the answers.
+
+**Gates (2026-12-18):** api 375 unit + 1,205 integration (4 skipped), web 582, relay 14; typecheck, build, guardrails, migration repair.
+
+**Browser pass (2026-12-18, one-off Playwright in real Chromium; the Chrome extension was not connected), against the real API and web build with a stub relay that logged what it received:** 14 checks passed. Settings saved the code and showed only "Saved". Questions were answered on the Dispatch Desk, Lots and a lot page in English, Roman Urdu and Urdu. The conversation followed across a page change and a full reload. The refusal on the page (LOT_NOT_FOUND and its message) went with the question, and the lot id became `:id`. 👎 reached the relay. With the relay stopped, the offline message showed and the API kept answering. A guard signing in after the owner saw an empty panel. The relay log held the party name, the amount 1,50,000 and the phone only as `[name 1]`, `[num 1]`, `[num 2]`.
+
+**Test set results:** not run yet (owner's step).
