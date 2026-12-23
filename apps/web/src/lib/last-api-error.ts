@@ -11,7 +11,8 @@ const FRESH_MS = 10 * 60_000;
 let last: LastApiError | null = null;
 const listeners = new Set<() => void>();
 
-export function setLastApiError(e: LastApiError): void {
+/** null forgets it: on sign-out, so the next person on a shared PC never carries it into Help. */
+export function setLastApiError(e: LastApiError | null): void {
   last = e;
   listeners.forEach((fn) => fn());
 }

@@ -15,7 +15,7 @@ import { useWords } from '@/lib/words';
 
 /** What leaves the store when Help is on (docs/33): exactly what the scrub guarantees, no more. */
 const EXPLANATION =
-  'When this is on, questions typed into Help are sent to a free AI service and to the ColdChain developer. Names this store has on record (clients, staff, drivers, markas) and numbers are removed first. A name spelled differently from your records, or an amount written in words, is not removed. Store records are never sent.';
+  'When this is on, questions typed into Help are sent to a free AI service and to the ColdChain developer. Names this store has on record (clients, staff, drivers, markas) and numbers are removed first. A name spelled differently from your records, a two-letter name, a name that is also an everyday word, or an amount written in words, is not removed. Store records are never sent.';
 
 export default function AssistantSettingsPage() {
   const { t } = useWords();

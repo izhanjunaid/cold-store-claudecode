@@ -8,6 +8,7 @@ vi.mock('@/lib/api-client', async (importOriginal) => {
   return { ...actual, apiClient: (...a: unknown[]) => apiClient(...a) };
 });
 import { ApiError } from '@/lib/api-client';
+import { AssistantAskRequest } from '@coldchain/shared';
 
 let currentUser: { id: string; role: string; permissions: string[] } | null = null;
 vi.mock('@/stores/auth.store', () => ({
@@ -90,6 +91,20 @@ describe('Help panel', () => {
     });
   });
 
+  it('a very long answer or error does not break the next question', async () => {
+    answerWith('x'.repeat(9000));
+    setLastApiError({ code: 'VALIDATION_ERROR', message: 'e'.repeat(3000), at: Date.now() });
+    document.title = 't'.repeat(500);
+    renderHelp();
+    await openAndAsk('pehla');
+    await screen.findByText('x'.repeat(9000)); // shown in full
+    fireEvent.change(screen.getByLabelText('Ask Help'), { target: { value: 'doosra' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(askCalls()).toHaveLength(2));
+    // Exactly what the API checks before it answers.
+    expect(AssistantAskRequest.safeParse(askCalls()[1]![1].body).success).toBe(true);
+  });
+
   it('disables Send while answering', async () => {
     let resolve: (v: unknown) => void = () => {};
     apiClient.mockImplementation((path: string) =>
@@ -104,7 +119,7 @@ describe('Help panel', () => {
   });
 
   it.each([
-    ['ASSISTANT_OFFLINE', 'No internet right now. Everything else in ColdChain keeps working.'],
+    ['ASSISTANT_OFFLINE', 'Help cannot be reached right now. Check the internet, or try again in a few minutes. Everything else in ColdChain keeps working.'],
     ['ASSISTANT_OFF', 'Help is switched off. The owner can switch it on in Settings → Assistant.'],
     ['ASSISTANT_NOT_CONNECTED', 'Help is switched off. The owner can switch it on in Settings → Assistant.'],
     ['DAILY_LIMIT_REACHED', "Today's free questions are used up. Try again tomorrow."],

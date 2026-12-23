@@ -12,7 +12,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 import AssistantSettingsPage from './page';
 
 const EXPLANATION =
-  'When this is on, questions typed into Help are sent to a free AI service and to the ColdChain developer. Names this store has on record (clients, staff, drivers, markas) and numbers are removed first. A name spelled differently from your records, or an amount written in words, is not removed. Store records are never sent.';
+  'When this is on, questions typed into Help are sent to a free AI service and to the ColdChain developer. Names this store has on record (clients, staff, drivers, markas) and numbers are removed first. A name spelled differently from your records, a two-letter name, a name that is also an everyday word, or an amount written in words, is not removed. Store records are never sent.';
 const TOKEN = 'tok_secret_0123456789abcdef';
 
 function stored(assistant: { enabled: boolean; relay_token_set: boolean }) {

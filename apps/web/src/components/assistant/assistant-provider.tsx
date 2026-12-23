@@ -17,7 +17,8 @@ export const HELP_FOOTER =
 
 const STATE_COPY: Partial<Record<AssistantState, string>> = {
   off: 'Help is switched off. The owner can switch it on in Settings → Assistant.',
-  offline: 'No internet right now. Everything else in ColdChain keeps working.',
+  // Also when the free service itself is down or busy, which is often: never say the internet is the cause.
+  offline: 'Help cannot be reached right now. Check the internet, or try again in a few minutes. Everything else in ColdChain keeps working.',
   limit: "Today's free questions are used up. Try again tomorrow.",
   error: 'Help could not answer right now. Please try again.',
 };

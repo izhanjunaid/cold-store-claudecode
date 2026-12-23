@@ -22,6 +22,8 @@ export type AssistantState = 'idle' | 'answering' | 'off' | 'offline' | 'limit' 
 
 /** The last 6 exchanges go with each question (the API takes at most 12 turns). */
 const SENT_TURNS = 12;
+/** What the API accepts. An answer or a refusal may be longer; it is shown in full and sent cut. */
+const MAX = { turn: 4000, title: 300, error: 1000 };
 
 const STATE_FOR_CODE: Record<string, AssistantState> = {
   ASSISTANT_OFF: 'off',
@@ -69,12 +71,12 @@ export function useAssistant() {
         const res = await apiClient<AssistantAskResponseType>('/v1/assistant/ask', {
           method: 'POST',
           body: {
-            history: next.slice(-SENT_TURNS).map(({ role, text: t }) => ({ role, text: t })),
+            history: next.slice(-SENT_TURNS).map(({ role, text: t }) => ({ role, text: t.slice(0, MAX.turn) })),
             page: {
               path: pathname ?? '/',
-              title: document.title,
+              title: document.title.slice(0, MAX.title),
               ...(lastError?.code ? { error_code: lastError.code } : {}),
-              ...(lastError ? { error_message: lastError.message } : {}),
+              ...(lastError ? { error_message: lastError.message.slice(0, MAX.error) } : {}),
             },
             screens: navItemsForUser(user).map(({ label, href }) => ({ label, href })),
           },
