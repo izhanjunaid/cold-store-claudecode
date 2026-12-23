@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyError } from 'fastify';
 import fp from 'fastify-plugin';
 import { businessDate, fromIsoDate, toIsoDate } from '@coldchain/shared';
 import { AppError } from '../../common/errors';
+import { requestContext } from '../../common/request-context';
 import { readAssistantConfig } from './config';
 import { postToRelay } from './relay-client';
 
@@ -54,34 +55,45 @@ async function errorCountsPlugin(app: FastifyInstance) {
 
 export default fp(errorCountsPlugin);
 
+/** The relay takes at most 1,000 rows in one post; a store that was offline for weeks catches up over several ticks. */
+const MAX_ROWS = 1000;
+
 /** Send each facility's finished days to the relay once. Returns the number of rows sent. */
 export async function sendErrorCounts(app: FastifyInstance, fetchImpl: typeof fetch = fetch): Promise<number> {
-  let sent = 0;
-  const facilities = await app.prisma.facility.findMany({ select: { id: true } });
-  const today = fromIsoDate(businessDate());
-  for (const { id: facilityId } of facilities) {
-    try {
-      const config = await readAssistantConfig(app.prisma, facilityId);
-      if (!config.enabled || !config.token) continue;
-      const rows = await app.prisma.apiErrorDaily.findMany({
-        where: { facilityId, sentAt: null, day: { lt: today } },
-        orderBy: [{ day: 'asc' }, { route: 'asc' }, { code: 'asc' }],
+  const unsent = { sentAt: null, day: { lt: fromIsoDate(businessDate()) } };
+  // A timer has no request behind it, so row-level security refuses it `facilities`. The stores are read from
+  // this table, which has none, and everything else runs inside that store's own context.
+  const stores = await app.prisma.apiErrorDaily.groupBy({ by: ['facilityId'], where: unsent });
+
+  const sendFor = async (facilityId: string): Promise<number> => {
+    const config = await readAssistantConfig(app.prisma, facilityId);
+    if (!config.enabled || !config.token) return 0;
+    const rows = await app.prisma.apiErrorDaily.findMany({
+      where: { facilityId, ...unsent },
+      orderBy: [{ day: 'asc' }, { route: 'asc' }, { code: 'asc' }],
+      take: MAX_ROWS,
+    });
+    if (!rows.length) return 0;
+    await postToRelay(
+      config.token,
+      '/v1/error-counts',
+      { rows: rows.map((r) => ({ day: toIsoDate(r.day), route: r.route, code: r.code, count: r.count })) },
+      fetchImpl,
+    );
+    const now = new Date();
+    for (const r of rows) {
+      await app.prisma.apiErrorDaily.update({
+        where: { facilityId_day_route_code: { facilityId, day: r.day, route: r.route, code: r.code } },
+        data: { sentAt: now },
       });
-      if (!rows.length) continue;
-      await postToRelay(
-        config.token,
-        '/v1/error-counts',
-        { rows: rows.map((r) => ({ day: toIsoDate(r.day), route: r.route, code: r.code, count: r.count })) },
-        fetchImpl,
-      );
-      const now = new Date();
-      for (const r of rows) {
-        await app.prisma.apiErrorDaily.update({
-          where: { facilityId_day_route_code: { facilityId, day: r.day, route: r.route, code: r.code } },
-          data: { sentAt: now },
-        });
-      }
-      sent += rows.length;
+    }
+    return rows.length;
+  };
+
+  let sent = 0;
+  for (const { facilityId } of stores) {
+    try {
+      sent += await requestContext.run({ facilityId }, () => sendFor(facilityId));
     } catch (err) {
       app.log.warn({ err, facilityId }, 'error counts not sent; will retry');
     }
@@ -94,7 +106,9 @@ const TICK_MS = 10 * 60_000;
 /** Every ten minutes, send finished days. Off under test/reset envs, like the digest scheduler. */
 export function startErrorCountSender(app: FastifyInstance): NodeJS.Timeout | null {
   if (process.env['NODE_ENV'] === 'test' || process.env['ALLOW_TEST_RESET'] === '1') return null;
-  const handle = setInterval(() => void sendErrorCounts(app), TICK_MS);
+  // The catch matters: Node ends the process on a rejection nobody handles, and with it the whole API.
+  const tick = () => void sendErrorCounts(app).catch((err) => app.log.error({ err }, 'error count sender tick failed'));
+  const handle = setInterval(tick, TICK_MS);
   handle.unref?.();
   return handle;
 }
