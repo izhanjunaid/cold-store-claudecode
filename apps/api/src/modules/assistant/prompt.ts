@@ -31,8 +31,8 @@ export interface PromptInput {
 export function buildMessages(input: PromptInput): ChatMessage[] {
   const words = Object.entries(input.storeWords);
   const error = input.errorCode || input.errorMessage
-    ? `The last error shown on this page: ${[input.errorCode, input.errorMessage].filter(Boolean).join(': ')}`
-    : 'No error is showing on this page.';
+    ? `The last error this person was shown, in the last ten minutes, perhaps on another page: ${[input.errorCode, input.errorMessage].filter(Boolean).join(': ')}`
+    : 'No error was shown to them in the last ten minutes.';
   const sections = input.guide.forPath(input.path).map((s) => `## ${s.title}\n${s.body}`);
 
   const system = [

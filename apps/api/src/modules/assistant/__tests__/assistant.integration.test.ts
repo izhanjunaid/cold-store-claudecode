@@ -210,6 +210,11 @@ describe('Help assistant: switched on', () => {
     ['malformed tool arguments', { content: null, tool_calls: [{ id: 'x', type: 'function', function: { name: 'read_guide', arguments: '{oops' } }] }],
     ['an unknown section', { content: null, tool_calls: [{ id: 'x', type: 'function', function: { name: 'read_guide', arguments: '{"section_id":"nope"}' } }] }],
     ['empty content', { content: '' }],
+    ['an empty tool call', { content: null, tool_calls: [{}] }],
+    ['a null tool call', { content: null, tool_calls: [null] }],
+    ['tool calls that are not a list', { content: null, tool_calls: 'read_guide' }],
+    ['content in parts', { content: [{ type: 'text', text: 'hi' }] }],
+    ['no message at all', null],
     [
       'two tool calls',
       {
@@ -236,6 +241,38 @@ describe('Help assistant: switched on', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().data.answer).toBe(FALLBACK_ANSWER);
     expect(seen).toHaveLength(2);
+  });
+
+  describe('when reading another section fails', () => {
+    const wantsGuide = (content: string | null) => ({
+      status: 200,
+      body: {
+        message: { content, tool_calls: [{ id: 'c', type: 'function', function: { name: 'read_guide', arguments: '{"section_id":"overview"}' } }] },
+        insight_id: 'ins-7',
+      },
+    });
+    const limit = { status: 429, body: { error: { code: 'DAILY_LIMIT_REACHED' } } };
+
+    it('the person still gets what the model had already said', async () => {
+      replies.push(wantsGuide('Open Gate Pass.'), limit);
+      const res = await ask(operatorToken, 'gate?');
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.json().data).toEqual({ answer: 'Open Gate Pass.', insight_id: 'ins-7' });
+    });
+
+    it('with nothing said yet, the person is told the real reason', async () => {
+      replies.push(wantsGuide(null), limit);
+      const res = await ask(operatorToken, 'gate?');
+      expect(res.statusCode).toBe(429);
+      expect(res.json().error.code).toBe('DAILY_LIMIT_REACHED');
+    });
+  });
+
+  it('a pasted list of figures still fits the relay, though placeholders are longer than the figures', async () => {
+    const list = Array.from({ length: 700 }, (_, i) => String(1000 + i)).join('; ').slice(0, 4000);
+    const res = await ask(operatorToken, list);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(seen[0]!.body['meta'].question.length).toBeLessThanOrEqual(4000); // the relay refuses more
   });
 
   it('a relay 429 is DAILY_LIMIT_REACHED', async () => {

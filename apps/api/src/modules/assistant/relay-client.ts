@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { AppError } from '../../common/errors';
 
 /**
@@ -15,11 +16,12 @@ export const DEFAULT_RELAY_URL = '';
 
 export const relayUrl = (): string => (process.env['ASSISTANT_RELAY_URL'] ?? DEFAULT_RELAY_URL).replace(/\/+$/, '');
 
-export interface ToolCall {
-  id: string;
-  type: 'function';
-  function: { name: string; arguments: string };
-}
+const ToolCall = z.object({
+  id: z.string(),
+  type: z.literal('function').catch('function'),
+  function: z.object({ name: z.string(), arguments: z.string() }),
+});
+export type ToolCall = z.infer<typeof ToolCall>;
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
@@ -39,10 +41,14 @@ export interface RelayChatBody {
   meta: { version: string; screen: string; error_code?: string; question: string; insight_id?: string };
 }
 
-export interface RelayReply {
-  message: { content: string | null; tool_calls?: ToolCall[] };
-  insight_id: string;
-}
+/** What a free model sends back is not to be trusted: any part of the wrong shape reads as absent. */
+const RelayReply = z.object({
+  message: z
+    .object({ content: z.string().nullable().catch(null), tool_calls: z.array(ToolCall).optional().catch(undefined) })
+    .catch({ content: null }),
+  insight_id: z.string().catch(''),
+});
+export type RelayReply = z.infer<typeof RelayReply>;
 
 const TIMEOUT_MS = 60_000;
 
@@ -79,8 +85,7 @@ export async function postToRelay(token: string, path: string, body: unknown, fe
 export async function callRelay(token: string, body: RelayChatBody, fetchImpl: typeof fetch = fetch): Promise<RelayReply> {
   const res = await postToRelay(token, '/v1/chat', body, fetchImpl);
   try {
-    const json = (await res.json()) as Partial<RelayReply>;
-    return { message: json.message ?? { content: null }, insight_id: String(json.insight_id ?? '') };
+    return RelayReply.parse(await res.json());
   } catch {
     throw AssistantErrors.OFFLINE();
   }

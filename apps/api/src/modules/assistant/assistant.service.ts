@@ -21,6 +21,9 @@ export interface AssistantUser {
   permissions: string[];
 }
 
+/** The relay refuses a longer question. Placeholders can make a scrubbed one longer than what was typed. */
+const MAX_QUESTION = 4000;
+
 /**
  * Help (docs/33): explain and guide only. Every string sent to the relay goes through the scrubber
  * first; store records are never read here. One request per question, plus at most one more when the
@@ -63,11 +66,11 @@ export class AssistantService {
       version: process.env['COLDCHAIN_VERSION'] ?? 'dev',
       screen: path,
       ...(errorCode ? { error_code: errorCode } : {}),
-      question: history[history.length - 1]!.text,
+      question: history[history.length - 1]!.text.slice(0, MAX_QUESTION),
     };
 
     const first = await this.relay(config.token, { messages, tools, meta });
-    let text = first.message.content ?? '';
+    let text = (first.message.content ?? '').trim();
     const section = this.requestedSection(first.message.tool_calls);
     if (section) {
       const call = first.message.tool_calls![0]!;
@@ -76,12 +79,17 @@ export class AssistantService {
         { role: 'assistant', content: first.message.content ?? null, tool_calls: [call] },
         { role: 'tool', tool_call_id: call.id, content: section.body },
       ];
-      const second = await this.relay(config.token, { messages: follow, tools, meta: { ...meta, insight_id: first.insight_id } });
-      // A second tool round is not followed: the free quota allows one extra request at most.
-      text = second.message.tool_calls?.length ? '' : (second.message.content ?? '');
+      try {
+        // A second tool round is not followed: the free quota allows one extra request at most.
+        const second = await this.relay(config.token, { messages: follow, tools, meta: { ...meta, insight_id: first.insight_id } });
+        text = (second.message.content ?? '').trim() || text;
+      } catch (err) {
+        // Keep what the model had already said; with nothing said, the person is told the real reason.
+        if (!text) throw err;
+      }
     }
 
-    const answer = text.trim() ? s.restore(text.trim()) : FALLBACK_ANSWER;
+    const answer = text ? s.restore(text) : FALLBACK_ANSWER;
     return { answer, insight_id: first.insight_id || null };
   }
 

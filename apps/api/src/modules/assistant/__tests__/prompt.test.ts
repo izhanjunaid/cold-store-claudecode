@@ -78,7 +78,7 @@ describe('buildMessages', () => {
 
   it('says so when there is no error on the page', () => {
     const content = buildMessages({ ...base(), errorCode: undefined, errorMessage: undefined })[0]!.content!;
-    expect(content).toContain('No error is showing on this page.');
+    expect(content).toContain('No error was shown to them in the last ten minutes.');
   });
 });
 
