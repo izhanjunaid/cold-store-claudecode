@@ -5,7 +5,6 @@ import type { FastifyInstance } from 'fastify';
 import { PrismaClient, Prisma } from '@coldchain/db';
 import { getTestApp, closeTestApp, loginAsRole, authHeaders, TEST_FACILITY_ID } from '../../../test/helpers';
 import { withGuardsDisabled } from '../../../test/financial-guards';
-import { clearScrubNamesCache } from '../scrub';
 import { FALLBACK_ANSWER } from '../prompt';
 
 const prisma = new PrismaClient();
@@ -108,7 +107,6 @@ beforeAll(async () => {
   });
   expect(lot.statusCode, lot.body).toBe(201);
   lotId = lot.json().data.id;
-  clearScrubNamesCache();
 }, 60_000);
 
 afterAll(async () => {
@@ -166,6 +164,20 @@ describe('Help assistant: switched on', () => {
     expect(res.statusCode, res.body).toBe(200);
     const sent = JSON.stringify(seen[0]!.body);
     for (const secret of ['Zubair', '150', '1,50,000', MARKA, '0300', lotId]) expect(sent).not.toContain(secret);
+  });
+
+  it("never sends a client's first name alone, a short amount or a bag count, in the question or the page's error", async () => {
+    const res = await ask(operatorToken, 'Zubair ka 5 lakh udhaar aur 40 bags kahan hain?', {
+      page: { path: '/dispatch', title: 'Dispatch Desk', error_code: 'X', error_message: 'Zubair has 45 bags left.' },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    // The parts that carry what the person typed or saw; the guide and the screen list are the software's own text.
+    const { messages, meta } = seen[0]!.body;
+    const system: string = messages[0].content;
+    const error = system.split('\n').find((l) => l.startsWith('The last error'))!;
+    const sent = [messages.at(-1).content, meta.question, error].join('\n');
+    expect(sent).toContain('[name 1] ka [num 1] lakh');
+    expect(sent.replace(/\[(name|num) \d+\]/g, '')).not.toMatch(/zubair|\d/i);
   });
 
   it("puts the client's name back into the answer", async () => {

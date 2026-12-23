@@ -39,7 +39,7 @@ export class AssistantService {
     if (!config.enabled || !config.token) throw AssistantErrors.OFF();
 
     const settings = await settingsOn(this.prisma, user.facilityId);
-    const s = createScrubber(await loadScrubNames(this.prisma, user.facilityId));
+    const s = createScrubber(await loadScrubNames(this.prisma, user.facilityId), this.guide.words);
     const history = req.history.map((t) => ({ role: t.role, text: s.scrub(t.text) }));
     const path = s.scrubPath(req.page.path);
     const errorCode = req.page.error_code ? s.scrub(req.page.error_code) : undefined;

@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { wordsOf } from './scrub';
 
 /**
  * The Help assistant's knowledge of ColdChain (docs/33): hand-written sections in `guide/*.md`, shipped
@@ -27,6 +28,8 @@ export interface Guide {
   forPath(path: string): GuideSection[];
   /** One line per section: `id: title`. */
   toc(): string;
+  /** Every word the guide uses. The scrubber leaves these alone: they are the software's words, not a client's. */
+  words: ReadonlySet<string>;
 }
 
 const OVERVIEW_ID = 'overview';
@@ -81,5 +84,6 @@ export function loadGuide(dir: string = join(__dirname, 'guide')): Guide {
       return overview ? [...matched, overview] : matched;
     },
     toc: () => sections.map((s) => `${s.id}: ${s.title}`).join('\n'),
+    words: new Set(sections.flatMap((s) => wordsOf([s.title, ...s.keywords, s.body].join(' ')))),
   };
 }

@@ -86,3 +86,17 @@ describe('the shipped guide', () => {
     for (const s of shipped.sections) for (const r of s.routes) expect(r.startsWith('/')).toBe(true);
   });
 });
+
+describe('the guide and the scrubber', () => {
+  it("uses no common first name, since the guide's own words are never removed from a question", () => {
+    const names = (
+      'aslam akram ahmed ahmad ali akbar amir anwar arif asif aziz bashir bilal ghulam habib hamid hassan hussain ibrahim imran iqbal ' +
+      'jalal javed kamran karim khalid khan latif mahmood malik mehmood muhammad mustafa nadeem naveed nawaz noor rafiq rashid rasool ' +
+      'rehman riaz saeed sajid saleem shahid shabbir tariq umar usman yaqoob yousaf yusuf zafar zubair fatima ayesha ' +
+      'اسلم اکرم احمد علی اکبر بشیر بلال حسن حسین خان رشید ریاض زبیر شاہد عمر عثمان غلام محمد محمود ملک نور یوسف'
+    ).split(' ');
+    const words = loadGuide().words;
+    expect(words.size).toBeGreaterThan(300);
+    expect(names.filter((n) => words.has(n))).toEqual([]);
+  });
+});

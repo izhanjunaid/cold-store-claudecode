@@ -4,7 +4,7 @@ import { PrismaClient } from '@coldchain/db';
 import bcrypt from 'bcryptjs';
 import { getTestApp, closeTestApp, loginAsRole, authHeaders, TEST_FACILITY_ID } from '../../../test/helpers';
 import { withGuardsDisabled } from '../../../test/financial-guards';
-import { loadScrubNames, clearScrubNamesCache } from '../scrub';
+import { loadScrubNames } from '../scrub';
 
 const prisma = new PrismaClient();
 let app: FastifyInstance;
@@ -65,7 +65,6 @@ beforeAll(async () => {
   await prisma.user.create({
     data: { facilityId: OTHER_FACILITY, email: 'outsider@scrub.test', name: OUTSIDER, role: 'OWNER', passwordHash: await bcrypt.hash('x', 4) },
   });
-  clearScrubNamesCache();
 }, 60_000);
 
 afterAll(async () => {
@@ -79,6 +78,12 @@ describe('loadScrubNames', () => {
     const owner = await prisma.user.findFirstOrThrow({ where: { facilityId: TEST_FACILITY_ID, role: 'OWNER' } });
     const names = await loadScrubNames(prisma, TEST_FACILITY_ID);
     expect(names).toEqual(expect.arrayContaining([PARTY, PARTY_URDU, EMPLOYEE, DRIVER, owner.name]));
+  });
+
+  it('knows a name added a moment ago', async () => {
+    expect(await loadScrubNames(prisma, OTHER_FACILITY)).toEqual([OUTSIDER]);
+    await prisma.user.update({ where: { facilityId_email: { facilityId: OTHER_FACILITY, email: 'outsider@scrub.test' } }, data: { name: 'Naya Naam' } });
+    expect(await loadScrubNames(prisma, OTHER_FACILITY)).toEqual(['Naya Naam']);
   });
 
   it("never another facility's names", async () => {

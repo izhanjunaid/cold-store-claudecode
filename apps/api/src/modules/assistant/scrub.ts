@@ -2,11 +2,12 @@ import type { PrismaClient } from '@coldchain/db';
 
 /**
  * The trust boundary of the Help assistant (docs/33). Nothing leaves the box for the relay unless it
- * has gone through `scrub`: names this store holds become `[name N]`, numbers of three or more digits
- * become `[num N]`, and `restore` puts them back into the answer the person reads.
+ * has gone through `scrub`: names this store holds, and any single word of them, become `[name N]`;
+ * numbers become `[num N]`; and `restore` puts them back into the answer the person reads.
  *
- * What it cannot promise (and the screens say so): a name spelled differently from the records,
- * and an amount written in words ("dedh lakh"), pass through.
+ * What it cannot promise (Settings → Assistant says so): a name spelled differently from the records,
+ * a name of two letters, one that is also an everyday word, and an amount written in words
+ * ("dedh lakh") pass through.
  */
 export interface Scrubber {
   scrub(text: string): string;
@@ -14,18 +15,32 @@ export interface Scrubber {
   scrubPath(path: string): string;
 }
 
-const MIN_NAME_LETTERS = 3;
+const MIN_NAME_LENGTH = 3;
 /** Between two words of one name, at most this many separator characters (spaces, dots, slashes). */
 const MAX_GAP = 4;
 const WORDS = /[\p{L}\p{M}\p{Nd}]+/gu;
-const NUMBERS = /\p{Nd}+(?:[.,\s]\p{Nd}+)*/gu;
+/** Digits joined by a comma, a dot or a space on the same line are one number: 1,50,000. */
+const NUMBERS = /\p{Nd}+(?:[.,\t \u00a0]\p{Nd}+)*/gu;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
-const PLACEHOLDER = /\[\s*(name|num)\s*(\d+)\s*\]/gi;
+const PLACEHOLDER = /\[\s*(name|num)[\s_-]*(\p{Nd}+)\s*\]/giu;
 
-const letterCount = (s: string) => (s.match(/[\p{L}\p{M}]/gu) ?? []).length;
-const digitCount = (s: string) => (s.match(/\p{Nd}/gu) ?? []).length;
+const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
 const normalize = (s: string) => s.trim().replace(/\s+/g, ' ');
-const lower = (s: string) => s.toLocaleLowerCase();
+/** For comparing words only: no case, no vowel marks, and Arabic-keyboard letters read as the Urdu ones. */
+const fold = (word: string) =>
+  word.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/ه/g, 'ہ').toLowerCase();
+
+/** The words of a text, as the scrubber compares them. */
+export const wordsOf = (text: string): string[] => (text.match(WORDS) ?? []).map(fold);
+
+/** Everyday words that also turn up in names of people and firms: "din" is a day, and half of "Siraj Din". */
+const EVERYDAY = new Set(
+  wordsOf(
+    'din mal maal aur and the for new old son sons bros brothers trader traders company enterprise enterprises agency ' +
+      'commission agent agents fruit fruits sabzi mandi cold store stores pvt ltd limited punjab sindh pakistan ' +
+      'مال اور اینڈ سنز برادرز ٹریڈر ٹریڈرز کمپنی ایجنسی کمیشن ایجنٹ فروٹ سبزی منڈی کولڈ سٹور اسٹور پنجاب سندھ پاکستان',
+  ),
+);
 
 /** A word trie of the names: matching walks the text's words once, however many names share a first word. */
 interface TrieNode {
@@ -34,36 +49,50 @@ interface TrieNode {
   tail?: string;
 }
 
-function buildTrie(names: string[]): TrieNode {
+function buildTrie(names: string[], keep: ReadonlySet<string>): TrieNode {
   const root: TrieNode = { next: new Map() };
-  for (const raw of names) {
-    const name = normalize(raw);
-    if (letterCount(name) < MIN_NAME_LETTERS) continue;
-    const words = [...name.matchAll(WORDS)];
-    if (!words.length) continue;
+  const add = (words: string[], tail: string) => {
+    // An everyday word on its own stays, even where a login is called "Gate".
+    if (words.length === 1 && (EVERYDAY.has(words[0]!) || keep.has(words[0]!))) return;
     let node = root;
     for (const w of words) {
-      const key = lower(w[0]);
-      let child = node.next.get(key);
-      if (!child) node.next.set(key, (child = { next: new Map() }));
+      let child = node.next.get(w);
+      if (!child) node.next.set(w, (child = { next: new Map() }));
       node = child;
     }
-    const last = words[words.length - 1]!;
-    const tail = name.slice((last.index ?? 0) + last[0].length);
     if (node.tail === undefined || tail.length > node.tail.length) node.tail = tail;
+  };
+
+  for (const raw of names) {
+    const name = normalize(raw);
+    if (count(name, /[\p{L}\p{Nd}]/gu) < MIN_NAME_LENGTH) continue;
+    const words = [...name.matchAll(WORDS)];
+    const last = words[words.length - 1]!;
+    const folded = words.map((w) => fold(w[0]));
+    add(folded, name.slice(last.index + last[0].length));
+    // People say "Aslam", not "Haji Muhammad Aslam & Sons": each word of the name goes too.
+    for (const w of folded) if (count(w, /\p{L}/gu) >= MIN_NAME_LENGTH) add([w], '');
   }
   return root;
 }
 
-export function createScrubber(names: string[]): Scrubber {
-  const root = buildTrie(names);
+/** The "2." of a numbered list. Help's own earlier answers go back as history and stay readable. */
+function isStepNumber(text: string, at: number, digits: string): boolean {
+  const lineStart = text.lastIndexOf('\n', at - 1) + 1;
+  const after = at + digits.length;
+  return digits.length <= 2 && text.slice(lineStart, at).trim() === '' && /^[.)]\s/.test(text.slice(after, after + 2));
+}
 
-  const byValue = new Map<string, string>(); // kind + lower-cased value → placeholder
+/** `keep`: words (as `wordsOf` gives them) that are never removed on their own: the guide's vocabulary. */
+export function createScrubber(names: string[], keep: ReadonlySet<string> = new Set()): Scrubber {
+  const root = buildTrie(names, keep);
+
+  const byValue = new Map<string, string>(); // kind + folded value → placeholder
   const byPlaceholder = new Map<string, string>(); // "name 1" → original text
   const counters = { name: 0, num: 0 };
 
   const placeholderFor = (kind: 'name' | 'num', value: string): string => {
-    const key = `${kind}:${lower(normalize(value))}`;
+    const key = `${kind}:${fold(normalize(value))}`;
     const existing = byValue.get(key);
     if (existing) return existing;
     counters[kind] += 1;
@@ -73,61 +102,55 @@ export function createScrubber(names: string[]): Scrubber {
     return `[${label}]`;
   };
 
-  const scrubNumbers = (gap: string): string =>
-    gap.replace(NUMBERS, (m) => (digitCount(m) >= 3 ? placeholderFor('num', m) : m));
+  const scrubNumbers = (text: string, from: number, to: number): string =>
+    text.slice(from, to).replace(NUMBERS, (m, at: number) => (isStepNumber(text, from + at, m) ? m : placeholderFor('num', m)));
 
   const scrub = (text: string): string => {
     const words = [...text.matchAll(WORDS)];
     let out = '';
     let done = 0; // text before this index is already in `out`
     for (let i = 0; i < words.length; i++) {
-      const start = words[i]!.index ?? 0;
-      if (start < done) continue;
+      const start = words[i]!.index;
       // The longest name starting at this word.
       let node: TrieNode | undefined = root;
       let best = -1;
       let bestTail = '';
       for (let j = i; j < words.length && node; j++) {
-        if (j > i) {
-          const prevEnd = (words[j - 1]!.index ?? 0) + words[j - 1]![0].length;
-          if ((words[j]!.index ?? 0) - prevEnd > MAX_GAP) break;
-        }
-        node = node.next.get(lower(words[j]![0]));
+        if (j > i && words[j]!.index - (words[j - 1]!.index + words[j - 1]![0].length) > MAX_GAP) break;
+        node = node.next.get(fold(words[j]![0]));
         if (node?.tail !== undefined) {
           best = j;
           bestTail = node.tail;
         }
       }
       if (best < 0) continue;
-      let end = (words[best]!.index ?? 0) + words[best]![0].length;
+      let end = words[best]!.index + words[best]![0].length;
       if (bestTail && text.startsWith(bestTail, end)) end += bestTail.length;
-      // A name wins over a number in the same place (a marka like "ZK-786" stays whole).
-      out += scrubNumbers(text.slice(done, start)) + placeholderFor('name', text.slice(start, end));
+      // A name wins over a number in the same place (a marka like "ZK-786" goes whole).
+      out += scrubNumbers(text, done, start) + placeholderFor('name', text.slice(start, end));
       done = end;
       i = best;
     }
-    return out + scrubNumbers(text.slice(done));
+    return out + scrubNumbers(text, done, text.length);
   };
 
   const restore = (text: string): string =>
-    text.replace(PLACEHOLDER, (whole, kind: string, n: string) => byPlaceholder.get(`${kind.toLowerCase()} ${n}`) ?? whole);
+    text.replace(PLACEHOLDER, (whole, kind: string, digits: string) => {
+      const n = [...digits].map((d) => d.codePointAt(0)! & 0xf).join(''); // ۱ and ١ as well as 1
+      return byPlaceholder.get(`${kind.toLowerCase()} ${n}`) ?? whole;
+    });
 
   const scrubPath = (path: string): string => scrub(path.replace(UUID, ':id'));
 
   return { scrub, restore, scrubPath };
 }
 
-const CACHE_TTL_MS = 5 * 60_000;
-const namesCache = new Map<string, { expires: number; names: string[] }>();
-
 /**
  * Every name this facility holds that a person might type: clients (both spellings), staff, owners,
  * drivers, whoever collected goods, and markas. Model queries only: `users` is row-level secured.
+ * Read afresh for each question, so a client added a minute ago is covered.
  */
 export async function loadScrubNames(db: PrismaClient, facilityId: string): Promise<string[]> {
-  const cached = namesCache.get(facilityId);
-  if (cached && cached.expires > Date.now()) return cached.names;
-
   const [parties, employees, users, partners, drivers, collectors, markas] = await Promise.all([
     db.party.findMany({ where: { facilityId }, select: { name: true, nameUrdu: true } }),
     db.employee.findMany({ where: { facilityId }, select: { name: true, nameUrdu: true } }),
@@ -142,7 +165,7 @@ export async function loadScrubNames(db: PrismaClient, facilityId: string): Prom
     db.lot.findMany({ where: { facilityId, marka: { not: null } }, select: { marka: true }, distinct: ['marka'] }),
   ]);
 
-  const names = [
+  return [
     ...parties.flatMap((p) => [p.name, p.nameUrdu]),
     ...employees.flatMap((e) => [e.name, e.nameUrdu]),
     ...users.flatMap((u) => [u.name, u.nameUrdu]),
@@ -151,12 +174,4 @@ export async function loadScrubNames(db: PrismaClient, facilityId: string): Prom
     ...collectors.map((c) => c.collectedByName),
     ...markas.map((l) => l.marka),
   ].filter((n): n is string => typeof n === 'string' && n.trim() !== '');
-
-  namesCache.set(facilityId, { expires: Date.now() + CACHE_TTL_MS, names });
-  return names;
-}
-
-/** Tests only: forget cached names so fixtures created mid-run are seen. */
-export function clearScrubNamesCache(): void {
-  namesCache.clear();
 }
