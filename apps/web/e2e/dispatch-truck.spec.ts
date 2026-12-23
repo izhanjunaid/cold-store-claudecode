@@ -86,10 +86,11 @@ test('a two-lot truck: booked from its card, checked out in one step, released o
   const card = page.locator('[data-truck]', { has: page.locator('[data-truck-plate]', { hasText: truck }) });
   await expect(card).toBeVisible({ timeout: 20_000 });
 
-  for (const lot of lots) {
+  for (const [i, lot] of lots.entries()) {
     await tap(card.getByRole('button', { name: 'Add a lot' }));
     await page.getByLabel('Find a lot').fill(lot.lot_number); // typing, not a click
     await tap(page.getByRole('button', { name: new RegExp(lot.lot_number) }));
+    await page.getByLabel(/^Quantity/).fill(String(i === 0 ? 60 : 40)); // typing: the whole lot
     await tap(page.getByRole('button', { name: 'Create Withdrawal' }));
     await expect(card.getByText(lot.lot_number)).toBeVisible({ timeout: 20_000 });
   }

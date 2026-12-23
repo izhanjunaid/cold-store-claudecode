@@ -45,7 +45,7 @@ export class LotRepository {
     if (filters.marka) {
       where.marka = { startsWith: filters.marka, mode: 'insensitive' };
     }
-    // Free-text search spans lot number, marka, owner party name, and vehicle number —
+    // Free-text search spans lot number, marka, owner party name, vehicle number and old receipt number —
     // the fields a munshi actually has in hand ("where is Haji Sahib's stock?").
     if (filters.search) {
       const contains = { contains: filters.search, mode: 'insensitive' as const };
@@ -62,6 +62,8 @@ export class LotRepository {
         { lotNumber: contains },
         { marka: contains },
         { vehicleNumber: contains },
+        // Exact, so its unique index (0057) serves it: a client may still hold the old paper receipt.
+        { legacyReceiptNumber: filters.search.trim() },
         ...(owners.length > 5000
           ? [{ ownerParty: { name: contains } }]
           : owners.length > 0

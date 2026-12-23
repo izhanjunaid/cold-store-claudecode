@@ -69,6 +69,8 @@ export const LotResponse = z.object({
   rate_plan_name: z.string().nullable(),
   quantity_bags: z.number().nullable(),
   current_balance_bags: z.number().nullable(),
+  /** The balance less the bags on withdrawals that have not left. On the lot page only. */
+  available_bags: z.number().nullable().optional(),
   accepted_weight_kg: z.number().nullable(),
   declared_weight_kg: z.number().nullable(),
   weight_dispute_flag: z.boolean(),

@@ -127,6 +127,8 @@ const waitingRow = (over: Record<string, unknown>) => ({
 });
 const waitingCalls = () => apiClientList.mock.calls.filter(([p]) => String(p).startsWith('/v1/dispatch/waiting')).length;
 
+// How many lots the search matches in all; the desk is sent the first page.
+let lotTotal = 1;
 let trucks: any[] = [];
 const truck = (over: Record<string, unknown>) => ({
   gate_pass_id: 'pass-1',
@@ -156,6 +158,7 @@ beforeEach(() => {
   permissions = ['outbound.record', 'outbound.finalize', 'invoices.manage', 'payments.record'];
   userLoaded = true;
   trucks = [];
+  lotTotal = 1;
   waitingRows = [];
   apiClient.mockImplementation((path: string) => Promise.resolve(path === '/v1/dispatch/trucks' ? trucks : {}));
   apiClientList.mockImplementation((path: string) => {
@@ -170,10 +173,36 @@ beforeEach(() => {
     if (path.startsWith('/v1/lots')) {
       return Promise.resolve({
         data: [{ id: 'lot-7', lot_number: 'LOT-7', owner_party_name: 'Bashir', marka: 'BF', commodity_name: 'POTATO', current_balance_bags: 120, status: 'ACTIVE' }],
-        meta: {},
+        meta: { total: lotTotal },
       });
     }
     return Promise.resolve({ data: [], meta: {} });
+  });
+});
+
+describe('Dispatch Desk — finding a lot', () => {
+  const searches = () => apiClientList.mock.calls.map(([p]) => String(p)).filter((p) => p.startsWith('/v1/lots'));
+  const find = async () => {
+    fireEvent.change(await screen.findByLabelText('Find a lot'), { target: { value: 'Bashir' } });
+    await screen.findByRole('button', { name: /LOT-7/ }, { timeout: 5000 }); // after the 250 ms debounce
+  };
+
+  it('says when more lots match than are listed, and lists them on a tap', async () => {
+    lotTotal = 12;
+    renderPage();
+    await find();
+    expect(screen.getByText(/Showing 1 of 12 lots/)).toBeInTheDocument();
+    expect(searches().at(-1)).toContain('per_page=8');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    await waitFor(() => expect(searches().at(-1)).toContain('per_page=100'));
+    expect(await screen.findByText(/Type more to narrow it down/)).toBeInTheDocument();
+  });
+
+  it('says nothing when every match is listed', async () => {
+    renderPage();
+    await find();
+    expect(screen.queryByText(/Showing/)).not.toBeInTheDocument();
   });
 });
 

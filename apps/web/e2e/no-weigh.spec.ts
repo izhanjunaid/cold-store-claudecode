@@ -111,6 +111,7 @@ test('a store that does not weigh: no weight box from inward to the gate, and a 
 
   await page.getByLabel('Find a lot').fill(lot.lot_number); // typing, not a click
   await tap(page.getByRole('button', { name: new RegExp(lot.lot_number) }));
+  await page.getByLabel(/^Quantity/).fill('120'); // typing
   await tap(page.getByLabel('Trucks inside').getByRole('button', { name: truck, exact: true }));
   await tap(page.getByRole('button', { name: 'Create Withdrawal' }));
 

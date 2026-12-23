@@ -57,6 +57,8 @@ const LOT = {
 const OWNER_PARTY = { id: OWNER_PARTY_ID, name: 'Farmer One', party_type: 'FARMER', is_active: true };
 const RECEIVING_PARTY = { id: 'party-2', name: 'Trader Two', party_type: 'TRADER', is_active: true };
 const FACILITY = { id: 'fac-1', name: 'Test Facility', settings: { backdating_max_days: 3 } };
+// Bags of the lot on withdrawals that have not left yet.
+let booked = 0;
 let billingParty = { id: BILLING_PARTY_ID, name: 'Farmer One', credit_limit_pkr: null as number | null, over_credit_limit: undefined as boolean | undefined };
 // The gate's trucks inside (GET /v1/dispatch/trucks) and the owner's "Book only trucks inside the gate" switch.
 let trucksInside: { vehicle_number: string }[] = [];
@@ -64,7 +66,7 @@ let bookOnlyInside = false;
 
 function routeApiClient() {
   apiClient.mockImplementation((path: string, opts?: { method?: string; body?: unknown }) => {
-    if (path === `/v1/lots/${LOT_ID}`) return Promise.resolve(LOT);
+    if (path === `/v1/lots/${LOT_ID}`) return Promise.resolve({ ...LOT, available_bags: LOT.current_balance_bags - booked });
     if (path === `/v1/parties/${BILLING_PARTY_ID}`) return Promise.resolve(billingParty);
     if (path.startsWith('/v1/parties?')) return Promise.resolve([OWNER_PARTY, RECEIVING_PARTY]);
     if (path === `/v1/lots/${LOT_ID}/placements`) return Promise.resolve(null);
@@ -97,6 +99,10 @@ function fillVehicle(value = 'LHR-1234') {
   fireEvent.change(screen.getByLabelText(/^Vehicle number/), { target: { value } });
 }
 
+function fillQuantity(value = '40') {
+  fireEvent.change(screen.getByLabelText(/^Quantity/), { target: { value } });
+}
+
 const posted = () =>
   apiClient.mock.calls.filter(([path, opts]) => path === '/v1/outbound-events' && opts?.method === 'POST');
 
@@ -107,6 +113,7 @@ beforeEach(() => {
   permissions = [];
   trucksInside = [];
   bookOnlyInside = false;
+  booked = 0;
   today = null;
   billingParty = { id: BILLING_PARTY_ID, name: 'Farmer One', credit_limit_pkr: null, over_credit_limit: undefined };
   routeApiClient();
@@ -118,6 +125,7 @@ describe('WithdrawPage — searchable receiving party', () => {
     await screen.findByText('LOT-260101-0001');
 
     await pickReceiver(/Farmer One/);
+    fillQuantity();
     fillVehicle();
 
     fireEvent.click(screen.getByRole('button', { name: /create withdrawal/i }));
@@ -163,6 +171,57 @@ describe('WithdrawPage — searchable receiving party', () => {
 
     await waitFor(() => expect(apiClient).toHaveBeenCalledWith(`/v1/parties/${BILLING_PARTY_ID}`));
     expect(screen.queryByText(/over credit limit/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('WithdrawPage — how many', () => {
+  const quantity = () => screen.getByLabelText(/^Quantity/);
+  const book = () => fireEvent.submit(screen.getByRole('button', { name: /create withdrawal/i }).closest('form')!);
+
+  it('starts empty, and a count below the balance is a part withdrawal', async () => {
+    renderPage();
+    await screen.findByText('LOT-260101-0001');
+    expect(quantity()).toHaveValue(null);
+    fillVehicle();
+
+    book();
+    expect(await screen.findByText('Enter the quantity to withdraw')).toBeInTheDocument();
+    expect(posted()).toHaveLength(0);
+
+    fillQuantity('15');
+    book();
+    await waitFor(() => expect(posted()).toHaveLength(1));
+    expect(posted()[0]?.[1].body).toMatchObject({ withdrawal_type: 'PARTIAL', quantity_withdrawn_bags: 15 });
+  });
+
+  it('"All" takes everything left, which empties the lot', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /^All \(40/ }));
+    expect(quantity()).toHaveValue(40);
+    expect(screen.getByText(/the lot closes once it is dispatched/)).toBeInTheDocument();
+    fillVehicle();
+    book();
+    await waitFor(() => expect(posted()).toHaveLength(1));
+    expect(posted()[0]?.[1].body).toMatchObject({ withdrawal_type: 'FULL', quantity_withdrawn_bags: 40 });
+  });
+
+  it('bags on another withdrawal are not offered, and "All" is only what is free', async () => {
+    booked = 10;
+    renderPage();
+    const all = await screen.findByRole('button', { name: /^All \(30/ });
+    expect(screen.getByText(/10 bags already booked on other withdrawals/)).toBeInTheDocument();
+    fillVehicle();
+
+    fillQuantity('31');
+    book();
+    expect(await screen.findByText('Only 30 can be booked; 10 are on other withdrawals.')).toBeInTheDocument();
+    expect(posted()).toHaveLength(0);
+
+    // 30 of 40 leaves 10 on the lot, so it is a part withdrawal whatever the button is called.
+    fireEvent.click(all);
+    book();
+    await waitFor(() => expect(posted()).toHaveLength(1));
+    expect(posted()[0]?.[1].body).toMatchObject({ withdrawal_type: 'PARTIAL', quantity_withdrawn_bags: 30 });
   });
 });
 
@@ -215,6 +274,7 @@ describe('WithdrawPage — vehicle number', () => {
 
     fireEvent.change(vehicle, { target: { value: 'lhr-1234' } });
     expect(vehicle).toHaveValue('LHR-1234');
+    fillQuantity();
 
     fireEvent.click(screen.getByRole('button', { name: /create withdrawal/i }));
     await waitFor(() =>
@@ -230,6 +290,7 @@ describe('WithdrawPage — vehicle number', () => {
     await screen.findByText('LOT-260101-0001');
 
     // Blank spaces get past the browser's `required` check; the form catches them.
+    fillQuantity();
     fillVehicle('   ');
     fireEvent.click(screen.getByRole('button', { name: /create withdrawal/i }));
 
@@ -253,6 +314,7 @@ describe('WithdrawPage — third-party release', () => {
     await pickReceiver(/Trader Two/);
     expect(box()).toBeInTheDocument();
     expect(screen.queryByText(/needs a manager/i)).not.toBeInTheDocument();
+    fillQuantity();
     fillVehicle();
 
     // Unticked: blocked with a message.
@@ -371,6 +433,7 @@ describe('WithdrawForm — the trucks inside the gate', () => {
     expect(screen.queryByText(NOT_INSIDE_BLOCK)).not.toBeInTheDocument();
     expect(submit()).toBeEnabled();
 
+    fillQuantity();
     fireEvent.click(submit());
     await waitFor(() => expect(posted()).toHaveLength(1));
     expect(posted()[0]?.[1].body).toMatchObject({ vehicle_number: 'LHR-9999' });

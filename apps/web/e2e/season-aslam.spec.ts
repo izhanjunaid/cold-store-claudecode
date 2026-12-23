@@ -250,10 +250,8 @@ test.describe('Muhammad Aslam — full potato season', () => {
       await expect(page.getByRole('heading', { name: /new withdrawal/i })).toBeVisible({
         timeout: 15_000,
       });
-      await page.getByRole('button', { name: opts.withdrawalType === 'FULL' ? /^full \(/i : /^partial$/i }).click();
-      if (opts.withdrawalType === 'PARTIAL') {
-        await page.locator('input[type="number"]').first().fill(String(opts.bags));
-      }
+      if (opts.withdrawalType === 'FULL') await page.getByRole('button', { name: /^all \(/i }).click();
+      else await page.getByLabel(/^Quantity/).fill(String(opts.bags));
       await page.locator('input[type="date"]').fill(todayISO());
       await page.locator('input[name="vehicle_number"]').fill(opts.vehicle);
       await shot(page, `${opts.shotPrefix}-a-withdraw-form.png`);

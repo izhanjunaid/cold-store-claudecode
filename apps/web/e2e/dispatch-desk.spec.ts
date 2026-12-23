@@ -107,6 +107,7 @@ test('the desk path: booked, weighed, dispatched and paid in a handful of clicks
 
   await page.getByLabel('Find a lot').fill(lot.lot_number); // typing, not a click
   await tap(page.getByRole('button', { name: new RegExp(lot.lot_number) }));
+  await page.getByLabel(/^Quantity/).fill('200'); // typing
   await tap(page.getByLabel('Trucks inside').getByRole('button', { name: truck, exact: true }));
   await tap(page.getByRole('button', { name: 'Create Withdrawal' }));
 

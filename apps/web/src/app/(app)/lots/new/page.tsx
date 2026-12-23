@@ -342,11 +342,15 @@ export default function LotCreatePage() {
                 placeholder="Select commodity…"
                 searchPlaceholder="Search commodities…"
                 options={commodities.map((c) => ({ value: c.id, label: c.name }))}
-                onValueChange={() => {
+                onValueChange={(commodity) => {
                   setValue('variety_id', '');
-                  setValue('chamber_id', '');
                   setValue('rate_plan_id', '');
-                  setAllocationRows([]);
+                  // The room stays if it may hold these goods: "Next lot, same truck" keeps it on purpose.
+                  const only = selectedChamber?.commodity_restriction_id;
+                  if (only && only !== commodity) {
+                    setValue('chamber_id', '');
+                    setAllocationRows([]);
+                  }
                 }}
               />
               {rule('arrival.variety_id') !== 'HIDDEN' && (
