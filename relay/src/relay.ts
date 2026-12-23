@@ -2,7 +2,7 @@
  * The Help assistant's relay (docs/33). Each store's box sends only text it has already scrubbed of
  * names and numbers. The relay holds the free model's key, counts every upstream request against the
  * free account's daily limit (shared by all stores), records the questions for the developer, and fails
- * over between upstreams on 5xx only: the free limit covers the whole account, so a 429 from one model
+ * over between upstreams on any failure but a 429: the free limit covers the whole account, so a 429 from one model
  * would come from every model of that provider too.
  */
 
@@ -123,10 +123,12 @@ export async function handleChat(req: Request, env: Env, fetchImpl: typeof fetch
       continue; // unreachable: try the next upstream
     }
     if (res.status === 429) {
-      // ponytail: only a daily limit spends the day; a per-minute 429 is passed on without failover.
-      if (/per[-_ ]day/i.test(await res.text())) {
-        await env.DB.prepare('UPDATE usage SET count = ? WHERE day = ?').bind(limit, day).run();
+      if (!/per[-_ ]day/i.test(await res.text())) {
+        // A busy minute, not a spent day: the store shows "try again in a few minutes".
+        await setStatus('busy');
+        return jsonError(503, 'UPSTREAM_BUSY');
       }
+      await env.DB.prepare('UPDATE usage SET count = ? WHERE day = ?').bind(limit, day).run();
       await setStatus('limit');
       return jsonError(429, 'DAILY_LIMIT_REACHED');
     }

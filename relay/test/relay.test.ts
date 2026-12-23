@@ -97,6 +97,19 @@ describe('POST /v1/chat', () => {
     expect(up).toHaveBeenCalledTimes(1);
   });
 
+  it('a per-minute 429 says busy, never that the day is used up, and the next question is tried', async () => {
+    const up = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('{"error":{"message":"Rate limit exceeded: free-models-per-min"}}', { status: 429 }))
+      .mockResolvedValueOnce(ok('a minute later'));
+    const res = await handleChat(post('/v1/chat', chatBody()), env, up);
+    expect(res.status).toBe(503);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('UPSTREAM_BUSY');
+    expect(up).toHaveBeenCalledTimes(1); // the limit covers the whole account
+    expect(insights()[0]).toMatchObject({ status: 'busy' });
+    expect((await handleChat(post('/v1/chat', chatBody()), env, up)).status).toBe(200);
+  });
+
   it('fails over to the next upstream on a 5xx', async () => {
     const up = vi.fn(async (url: string) => (url === UPSTREAMS[0]!.url ? new Response('down', { status: 503 }) : ok('from b')));
     const res = await handleChat(post('/v1/chat', chatBody()), env, up as unknown as typeof fetch);

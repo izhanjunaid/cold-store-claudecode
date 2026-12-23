@@ -25,7 +25,7 @@ Open `/admin`, add the store, and copy the connection code shown once. In that s
 
 ## Changing the model
 
-Edit `UPSTREAMS` in `cloudflare.config.ts` and deploy. Upstreams are tried in order, and the next one is used only when one fails with a 5xx. A 429 is never passed to the next upstream: OpenRouter's free limit covers the whole account.
+Edit `UPSTREAMS` in `cloudflare.config.ts` and deploy. Upstreams are tried in order, and the next one is used when one fails for any reason but a 429 (down, wrong key, model withdrawn). A 429 is never passed to the next upstream: OpenRouter's free limit covers the whole account.
 
 ## Tests
 

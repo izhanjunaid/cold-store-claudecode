@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS insights (
   screen     TEXT,
   error_code TEXT,
   question   TEXT NOT NULL,
-  status     TEXT NOT NULL, -- pending | answered | limit | failed
+  status     TEXT NOT NULL, -- pending | answered | limit | busy | failed
   model      TEXT,
   helpful    INTEGER
 );
