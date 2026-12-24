@@ -1,7 +1,7 @@
 # ColdChain — Build Progress
 
 ## Current Status
-- **Help assistant, Phase 1 (docs/33): built on `feat/assistant-1` (worktree `C:\wt\cold-store-assistant`), 2026-12-17 → 24, reviewed and fixed. Not merged; no PR yet. No store is switched on.**
+- **Help assistant, Phase 1 (docs/33): built on `feat/assistant-1` (worktree `C:\wt\cold-store-assistant`), 2026-12-17 → 24, reviewed and fixed. Pull request open against `main`, not merged. No store is switched on.**
   - **What it is:** a Help panel on every page that explains screens, workflows, refusals and accounting ideas in English, Urdu and Roman Urdu, at zero cost (free OpenRouter models through the developer's own Cloudflare Worker relay). It never sees store records: every outgoing string is scrubbed on the box (names the store holds and each word of them, and every number). The relay collects the scrubbed questions, 👍/👎 and daily refusal counts for all stores on `/admin`.
   - **Owner decisions (2026-12-15):** zero cost; explain and guide only; insights in one place with names and figures removed; each owner switches it on (off by default). Lookups, form filling and accounting review on real figures wait for a new decision (they need store data to leave the box).
   - **Built:** permission `assistant.use` (every role); `settings.assistant` (switch + write-only connection code); `modules/assistant/` (scrubber, 17-section guide, prompt, relay client, routes, error counts); migration **0059** `api_error_daily` (new table, expand-only); the web panel and Settings → Assistant; `relay/` (Worker + D1, outside the workspace); `scripts/assistant-eval/` (30 questions).
