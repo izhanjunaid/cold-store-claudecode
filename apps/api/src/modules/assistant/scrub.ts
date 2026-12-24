@@ -28,7 +28,9 @@ const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
 const normalize = (s: string) => s.trim().replace(/\s+/g, ' ');
 /** For comparing words only: no case, no vowel marks, and Arabic-keyboard letters read as the Urdu ones. */
 const fold = (word: string) =>
-  word.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/ه/g, 'ہ').toLowerCase();
+  /^[a-z0-9]*$/i.test(word) // most names: nothing to fold, and 5,000 of them are read for each question
+    ? word.toLowerCase()
+    : word.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/ه/g, 'ہ').toLowerCase();
 
 /** The words of a text, as the scrubber compares them. */
 export const wordsOf = (text: string): string[] => (text.match(WORDS) ?? []).map(fold);
@@ -146,12 +148,13 @@ export function createScrubber(names: string[], keep: ReadonlySet<string> = new 
 }
 
 /**
- * Every name this facility holds that a person might type: clients (both spellings), staff, owners,
- * drivers, whoever collected goods, and markas. Model queries only: `users` is row-level secured.
+ * Every name this facility holds that a person might type: the store's own, clients (both spellings), staff, owners,
+ * drivers, whoever collected goods, and markas. Model queries only: `users` and `facilities` are row-level secured.
  * Read afresh for each question, so a client added a minute ago is covered.
  */
 export async function loadScrubNames(db: PrismaClient, facilityId: string): Promise<string[]> {
-  const [parties, employees, users, partners, drivers, collectors, markas] = await Promise.all([
+  const [store, parties, employees, users, partners, drivers, collectors, markas] = await Promise.all([
+    db.facility.findUnique({ where: { id: facilityId }, select: { name: true } }),
     db.party.findMany({ where: { facilityId }, select: { name: true, nameUrdu: true } }),
     db.employee.findMany({ where: { facilityId }, select: { name: true, nameUrdu: true } }),
     db.user.findMany({ where: { facilityId }, select: { name: true, nameUrdu: true } }),
@@ -166,6 +169,7 @@ export async function loadScrubNames(db: PrismaClient, facilityId: string): Prom
   ]);
 
   return [
+    store?.name,
     ...parties.flatMap((p) => [p.name, p.nameUrdu]),
     ...employees.flatMap((e) => [e.name, e.nameUrdu]),
     ...users.flatMap((u) => [u.name, u.nameUrdu]),

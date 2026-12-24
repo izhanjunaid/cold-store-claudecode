@@ -81,9 +81,9 @@ describe('loadScrubNames', () => {
   });
 
   it('knows a name added a moment ago', async () => {
-    expect(await loadScrubNames(prisma, OTHER_FACILITY)).toEqual([OUTSIDER]);
+    expect(await loadScrubNames(prisma, OTHER_FACILITY)).toEqual(['Other Store', OUTSIDER]); // the store's own name too
     await prisma.user.update({ where: { facilityId_email: { facilityId: OTHER_FACILITY, email: 'outsider@scrub.test' } }, data: { name: 'Naya Naam' } });
-    expect(await loadScrubNames(prisma, OTHER_FACILITY)).toEqual(['Naya Naam']);
+    expect(await loadScrubNames(prisma, OTHER_FACILITY)).toEqual(['Other Store', 'Naya Naam']);
   });
 
   it("never another facility's names", async () => {

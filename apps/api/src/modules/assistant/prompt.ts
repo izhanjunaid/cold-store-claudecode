@@ -28,6 +28,20 @@ export interface PromptInput {
   history: { role: 'user' | 'assistant'; text: string }[];
 }
 
+/**
+ * Several free models refuse a conversation that does not start with the person and then alternate. A question
+ * that got no answer leaves two of the person's turns in a row, and the cut to the last turns can start on an answer.
+ */
+function alternating(history: PromptInput['history']): ChatMessage[] {
+  const out: ChatMessage[] = [];
+  for (const { role, text } of history) {
+    const last = out[out.length - 1];
+    if (last?.role === role) last.content = `${last.content}\n\n${text}`;
+    else if (last || role === 'user') out.push({ role, content: text });
+  }
+  return out;
+}
+
 export function buildMessages(input: PromptInput): ChatMessage[] {
   const words = Object.entries(input.storeWords);
   const error = input.errorCode || input.errorMessage
@@ -52,7 +66,7 @@ export function buildMessages(input: PromptInput): ChatMessage[] {
 
   return [
     { role: 'system', content: system },
-    ...input.history.map((t): ChatMessage => ({ role: t.role, content: t.text })),
+    ...alternating(input.history),
   ];
 }
 

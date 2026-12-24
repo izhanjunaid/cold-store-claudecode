@@ -39,6 +39,28 @@ const base = () => ({
   ],
 });
 
+describe('the conversation sent', () => {
+  // Several free models refuse a conversation that does not start with the person and then alternate.
+  const sent = (history: { role: 'user' | 'assistant'; text: string }[]) =>
+    buildMessages({ ...base(), history }).slice(1).map((m) => [m.role, m.content]);
+
+  it('joins a question that got no answer (no internet) with the next one', () => {
+    expect(sent([
+      { role: 'user', text: 'pehla sawal' },
+      { role: 'user', text: 'dobara?' },
+    ])).toEqual([['user', 'pehla sawal\n\ndobara?']]);
+  });
+
+  it('starts with the person when the cut to the last turns begins on an answer', () => {
+    expect(sent([
+      { role: 'assistant', text: 'purana jawab' },
+      { role: 'user', text: 'sawal' },
+      { role: 'assistant', text: 'jawab' },
+      { role: 'user', text: 'aur?' },
+    ])).toEqual([['user', 'sawal'], ['assistant', 'jawab'], ['user', 'aur?']]);
+  });
+});
+
 describe('buildMessages', () => {
   it('puts the rules, the role, today and the page in the system message', () => {
     const [system] = buildMessages(base());
