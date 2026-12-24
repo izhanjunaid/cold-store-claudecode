@@ -255,8 +255,8 @@ It is several projects. **This plan is Phase 1: explain and guide, plus the stuc
 
 **Where it lives**
 - Box: `apps/api/src/modules/assistant/`.
-  - `scrub.ts` is the trust boundary: a word trie of the names the store holds, plus a `\p{Nd}` number rule; placeholders `[name N]` and `[num N]`, restored in the answer.
-  - `guide.ts` and `guide/*.md` (16 sections, shipped beside the compiled loader by `scripts/copy-templates.mjs`).
+  - `scrub.ts` is the trust boundary: a word trie of the names the store holds and of each word in them, plus a `\p{Nd}` rule for every number; placeholders `[name N]` and `[num N]`, restored in the answer.
+  - `guide.ts` and `guide/*.md` (17 sections, shipped beside the compiled loader by `scripts/copy-templates.mjs`).
   - `prompt.ts` (the six rules, the role and its screens, the guide sections for the page, the table of contents, the `read_guide` tool).
   - `relay-client.ts`, `assistant.service.ts`, `assistant.controller.ts` (`POST /v1/assistant/ask`, `POST /v1/assistant/feedback`, `GET /v1/assistant/status`).
   - `config.ts` (the owner's switch and the write-only relay token in `settings.assistant`).
@@ -270,16 +270,32 @@ It is several projects. **This plan is Phase 1: explain and guide, plus the stuc
 - **No generated error-code catalogue.** The page sends the exact message the person saw, and the guide's `common-refusals` section covers the frequent codes.
 - **Error counts come from an `onError` hook, not `onResponse`.** Only the error object carries the code. A refusal sent without throwing is not counted.
 - **Everything client-supplied is scrubbed.** That covers the screen labels and links, the store's renamed words and the error code too.
-- **Names shorter than 3 letters are not scrubbed** (a 2-letter marka such as "AK" passes). A name typed with more than 4 characters between its words is not matched.
-- **The relay records a question before checking the quota,** so a question refused for the daily limit still reaches `/admin` (status `limit`). A per-minute 429 from OpenRouter is passed on as `DAILY_LIMIT_REACHED` without using up the day.
+- **What the scrubber removes** (wider than the design, after the final review):
+  - each word of a recorded name on its own, so "Aslam" goes when the record says "Haji Muhammad Aslam & Sons";
+  - every number, whatever its length, except the step numbers of a list ("2." at the start of a line);
+  - a marka of letters and digits, whole;
+  - names typed with Arabic-keyboard letters or vowel marks.
+- **What it does not remove** (Settings → Assistant says so): a name spelled differently from the records, a name of two letters, a name that is also an everyday word, and an amount in words. Everyday words are a short list in `scrub.ts` plus the guide's own vocabulary; a test keeps common first names out of the guide. A whole name typed with more than 4 characters between its words is removed word by word.
+- **Names are read afresh for each question,** not cached: a client added a minute ago is covered.
+- **The relay records a question before checking the quota,** so a question refused for the daily limit still reaches `/admin` (status `limit`). A per-minute 429 from OpenRouter answers 503 `UPSTREAM_BUSY` (status `busy`), which the store shows as "Help cannot be reached right now".
+
+**The final review (2026-12-23)**
+- One fresh reviewer read the whole branch and said it was not ready. Every critical and important finding was confirmed, then fixed test-first, one commit per area.
+- **Critical:** the error-count sender read `facilities` with no store context. In production row-level security refuses that, and the unhandled rejection ended the API process every ten minutes, even with Help off. The integration suite runs as the table owner and cannot show it; a unit test with a client that behaves like row-level security now does.
+- **Critical:** parts of names and numbers under three digits left the store, although the panel said names and numbers are removed.
+- **Important:** the last refusal outlived the sign-out, so on a shared PC the gate guard could be told a count. It is forgotten at sign-out.
+- **Important:** a malformed model reply answered 500, a failed second request lost the first answer, and an answer over 4,000 characters broke the questions after it.
+- **Deferred:** `/admin` cannot switch a store back on; insights are kept without a time limit; an expired session leaves the conversation in that tab's storage (it is kept per person, so the next person does not see it).
 
 **Before the release that ships Help (owner)**
 - Set `DEFAULT_RELAY_URL` in `apps/api/src/modules/assistant/relay-client.ts` to the relay's address. Empty means "not connected".
 - Deploy the relay per its README. The installed `cf` v0.15.0 builds the Worker bundle but stops at its own packaging step (it expects Build Output v0, and the current Vite plugin writes v1), so update `cf` first.
 - Run the test set on the two free candidates, record the scores here, pick the model, and have a native Urdu speaker read the answers.
 
-**Gates (2026-12-18):** api 375 unit + 1,205 integration (4 skipped), web 582, relay 14; typecheck, build, guardrails, migration repair.
+**Gates (2026-12-23 and 24, after the review fixes):** api 396 unit + 1,215 integration (4 skipped), web 584, relay 15; typecheck, build, guardrails. Migration repair passed on 2026-12-18; no migration has changed since.
 
 **Browser pass (2026-12-18, one-off Playwright in real Chromium; the Chrome extension was not connected), against the real API and web build with a stub relay that logged what it received:** 14 checks passed. Settings saved the code and showed only "Saved". Questions were answered on the Dispatch Desk, Lots and a lot page in English, Roman Urdu and Urdu. The conversation followed across a page change and a full reload. The refusal on the page (LOT_NOT_FOUND and its message) went with the question, and the lot id became `:id`. 👎 reached the relay. With the relay stopped, the offline message showed and the API kept answering. A guard signing in after the owner saw an empty panel. The relay log held the party name, the amount 1,50,000 and the phone only as `[name 1]`, `[num 1]`, `[num 2]`.
+
+**Browser pass after the fixes (2026-12-24, same method):** 17 checks passed. New: a client's first name typed alone with "5 lakh" and "45 bags" reached the relay only as placeholders and came back in the answer; after the owner was refused and signed out, a guard signing in on the same tab, with no page load in between, sent no refusal; the new "cannot be reached" message showed with the relay stopped.
 
 **Test set results:** not run yet (owner's step).
