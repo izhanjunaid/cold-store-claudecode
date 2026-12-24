@@ -5,7 +5,7 @@ import { generateInvoiceNumber } from './invoice-number';
 import { renderInvoice } from '../pdf/pdf.service';
 import { storeContact } from '../pdf/store-contact';
 import { lockRow } from '../../common/row-lock';
-import { round2, toIsoDate } from '@coldchain/shared';
+import { round2, sumMoney, toIsoDate } from '@coldchain/shared';
 import { settlementOf, SETTLEMENT_INCLUDE } from './invoice-settlement';
 import { resolveFacilitySettings } from '../facility/facility.service';
 import type {
@@ -217,6 +217,41 @@ export class InvoiceService {
     body: FinalizeInvoiceRequestType,
   ) {
     return this.prisma.$transaction((tx) => this.finalizeInTransaction(tx, facilityId, invoiceId, userId, body));
+  }
+
+  /**
+   * Finalise a client's month-end rent bills together: the bills reviewed, at the total shown, or
+   * none of them. Only rent bills for goods still in the room: a withdrawal's draft may still be
+   * waiting for its loading charge. Every row is locked first, in id order, so two runs that share
+   * a bill queue instead of deadlocking.
+   */
+  async finalizeRentBills(
+    facilityId: string,
+    userId: string,
+    body: { invoice_ids: string[]; expected_total_pkr: number },
+  ) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const ids = [...new Set(body.invoice_ids)].sort();
+        for (const id of ids) {
+          if (!(await lockRow(tx, 'invoices', id, facilityId))) throw Errors.INVOICE_NOT_FOUND();
+        }
+        const bills = await tx.invoice.findMany({
+          where: { facilityId, id: { in: ids } },
+          select: { id: true, status: true, rentPeriodBill: true, totalPkr: true },
+          orderBy: [{ invoiceDate: 'asc' }, { createdAt: 'asc' }],
+        });
+        if (bills.some((b) => !b.rentPeriodBill)) {
+          throw Errors.VALIDATION_ERROR('Only rent bills for goods still in store can be finalised together', 'invoice_ids');
+        }
+        if (bills.some((b) => b.status !== 'DRAFT')) throw Errors.INVOICE_ALREADY_FINALIZED();
+        const total = sumMoney(bills.map((b) => Number(b.totalPkr)));
+        if (Math.abs(total - body.expected_total_pkr) > 0.005) throw Errors.RENT_BILLS_CHANGED(body.expected_total_pkr, total);
+        for (const b of bills) await this.finalizeInTransaction(tx, facilityId, b.id, userId, {});
+        return { count: bills.length, total_pkr: total };
+      },
+      { timeout: 60_000, maxWait: 10_000 },
+    );
   }
 
   /** Finalize inside the caller's transaction (the dispatch-and-collect checkout runs it with the dispatch and the receipt). */

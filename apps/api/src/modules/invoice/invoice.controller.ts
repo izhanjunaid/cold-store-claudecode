@@ -20,6 +20,11 @@ const RentBillRequest = z.object({
   lot_id: z.string().uuid().optional(),
   party_id: z.string().uuid().optional(),
 });
+/** The rent bills reviewed, at the total shown. */
+const FinalizeRentBillsRequest = z.object({
+  invoice_ids: z.array(z.string().uuid()).min(1).max(200),
+  expected_total_pkr: z.number().nonnegative(),
+});
 const LineIdParam = z.object({ id: z.string().uuid(), lineId: z.string().uuid() });
 
 export async function invoiceRoutes(app: FastifyInstance) {
@@ -43,6 +48,18 @@ export async function invoiceRoutes(app: FastifyInstance) {
       const body = request.body as z.infer<typeof RentBillRequest>;
       const data = await rentBills.bill(request.user!.facilityId, request.user!.userId, body);
       return sendSuccess(reply.status(201), data);
+    },
+  });
+
+  // POST /v1/billing/rent-bills/finalize — the reviewed rent bills, all of them or none
+  app.route({
+    method: 'POST',
+    url: '/v1/billing/rent-bills/finalize',
+    preHandler: [app.authenticate, app.requirePermission('invoices.manage')],
+    schema: { body: FinalizeRentBillsRequest },
+    handler: async (request, reply) => {
+      const body = request.body as z.infer<typeof FinalizeRentBillsRequest>;
+      return sendSuccess(reply, await service.finalizeRentBills(request.user!.facilityId, request.user!.userId, body));
     },
   });
 
