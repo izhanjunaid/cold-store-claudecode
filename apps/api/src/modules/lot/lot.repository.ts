@@ -53,17 +53,24 @@ export class LotRepository {
       // lot query (a join), PostgreSQL cannot use the trigram indexes of 0048 and
       // reads every lot; with ids it combines the four indexes.
       // ponytail: a search matching more than 5,000 parties falls back to the join.
-      const owners = await this.prisma.party.findMany({
-        where: { facilityId: filters.facilityId, name: contains },
-        select: { id: true },
-        take: 5001,
-      });
+      // An old paper receipt number is matched first too, whole, for the same reason: as
+      // one more test in the lot query it cost every search the trigram indexes.
+      const [owners, oldReceipt] = await Promise.all([
+        this.prisma.party.findMany({
+          where: { facilityId: filters.facilityId, name: contains },
+          select: { id: true },
+          take: 5001,
+        }),
+        this.prisma.lot.findFirst({
+          where: { facilityId: filters.facilityId, legacyReceiptNumber: filters.search.trim() },
+          select: { id: true },
+        }),
+      ]);
       where.OR = [
         { lotNumber: contains },
         { marka: contains },
         { vehicleNumber: contains },
-        // Exact, so its unique index (0057) serves it: a client may still hold the old paper receipt.
-        { legacyReceiptNumber: filters.search.trim() },
+        ...(oldReceipt ? [{ id: oldReceipt.id }] : []),
         ...(owners.length > 5000
           ? [{ ownerParty: { name: contains } }]
           : owners.length > 0
