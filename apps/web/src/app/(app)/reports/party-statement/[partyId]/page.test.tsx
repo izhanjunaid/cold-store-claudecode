@@ -90,3 +90,38 @@ describe('Party statement — Download PDF', () => {
     expect(open).toHaveBeenCalledTimes(1); // the waiting tab only, never the error as a PDF
   });
 });
+
+describe('Party statement — hisab today', () => {
+  beforeEach(() => apiClient.mockReset());
+
+  it('shows the goods in store, their rent, the advance and what clears the client today', async () => {
+    apiClient.mockResolvedValue({
+      ...LEDGER,
+      total_owed_pkr: 12000,
+      hisab: {
+        as_of: '2026-12-24',
+        goods: [{
+          lot_id: 'lot-1', lot_number: 'LOT-77', marka: 'HA', owner_party_name: 'Farmer One',
+          commodity_name: 'POTATO', bags: 340, since: '2026-11-01', rent_pkr: 27200,
+        }],
+        unbilled_rent_pkr: 27200, draft_bills_pkr: 0, advance_held_pkr: 5000, settle_today_pkr: 34200,
+      },
+    });
+    renderPage();
+    const hisab = await screen.findByRole('region', { name: 'Hisab today' });
+    expect(hisab).toHaveTextContent('LOT-77');
+    expect(hisab).toHaveTextContent('340');
+    expect(hisab).toHaveTextContent(/Rent to today, not billed yet\D*27,200/);
+    expect(hisab).toHaveTextContent(/Less advance held\D*5,000/);
+    expect(hisab).toHaveTextContent(/To settle today\D*34,200/);
+    // Nothing waiting to be finalised, so no line for it.
+    expect(hisab).not.toHaveTextContent('Bills not finalised');
+  });
+
+  it('shows no hisab on a statement that ends before today', async () => {
+    apiClient.mockResolvedValue({ ...LEDGER, hisab: null });
+    renderPage();
+    await screen.findByText(/Farmer One/, { selector: 'h1' });
+    expect(screen.queryByRole('region', { name: 'Hisab today' })).toBeNull();
+  });
+});

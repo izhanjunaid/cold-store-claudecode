@@ -1,10 +1,11 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import type { PartyLedgerResponseType } from '@coldchain/shared';
+import type { PartyHisabType, PartyLedgerResponseType } from '@coldchain/shared';
 import { openPdf } from '@/lib/open-pdf';
 import { apiClient } from '@/lib/api-client';
 import { useAuthStore } from '@/stores/auth.store';
@@ -18,6 +19,7 @@ import { StatTile } from '@/components/stat-tile';
 import { DataTable, type DataTableColumn } from '@/components/data-table';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { formatMoney } from '@/lib/format';
+import { Units } from '@/lib/units';
 
 const fmtPkr = (n: number) => n.toLocaleString('en-PK', { maximumFractionDigits: 2 });
 
@@ -26,6 +28,59 @@ type LedgerEntry = PartyLedgerResponseType['entries'][number];
 function Kpi({ label, value, primary }: { label: string; value: number; primary?: boolean }) {
   return (
     <StatTile size="compact" label={label} value={formatMoney(value)} className={primary ? 'border-primary/40' : undefined} />
+  );
+}
+
+/** What the client pays to be clear today: the books, plus rent and bills not in them yet, less his advance. */
+function HisabToday({ hisab, owed }: { hisab: PartyHisabType; owed: number }) {
+  const line = (label: string, value: number) => (
+    <div className="flex justify-between gap-3 px-3 py-1.5">
+      <span>{label}</span>
+      <span className="tabular-nums">{formatMoney(value)}</span>
+    </div>
+  );
+  return (
+    <section aria-label="Hisab today" className="mb-5 max-w-3xl rounded-md border text-sm">
+      <h2 className="border-b bg-muted/40 px-3 py-2 font-semibold">Hisab today, {hisab.as_of}</h2>
+      {hisab.goods.length > 0 && (
+        <table className="w-full border-b">
+          <thead className="text-left text-xs text-muted-foreground">
+            <tr>
+              <th className="px-3 py-1.5 font-medium">Lot</th>
+              <th className="px-3 py-1.5 font-medium">In store</th>
+              <th className="px-3 py-1.5 font-medium">Since</th>
+              <th className="px-3 py-1.5 text-right font-medium">Rent to today</th>
+            </tr>
+          </thead>
+          <tbody>
+            {hisab.goods.map((g) => (
+              <tr key={g.lot_id} className="border-t">
+                <td className="px-3 py-1.5">
+                  <Link href={`/lots/${g.lot_id}`} className="font-mono text-xs text-primary hover:underline">
+                    {g.lot_number}
+                  </Link>
+                  {g.marka && <span className="ml-1.5 text-xs text-muted-foreground">{g.marka}</span>}
+                  {g.owner_party_name && <span className="block text-xs text-muted-foreground">{g.owner_party_name}</span>}
+                </td>
+                <td className="px-3 py-1.5 tabular-nums">
+                  {g.bags.toLocaleString()} <Units of={g.commodity_name} /> {g.commodity_name}
+                </td>
+                <td className="px-3 py-1.5 tabular-nums">{g.since}</td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{formatMoney(g.rent_pkr)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {line('Owed on the statement', owed)}
+      {hisab.unbilled_rent_pkr !== 0 && line('Rent to today, not billed yet', hisab.unbilled_rent_pkr)}
+      {hisab.draft_bills_pkr !== 0 && line('Bills not finalised', hisab.draft_bills_pkr)}
+      {hisab.advance_held_pkr !== 0 && line('Less advance held', -hisab.advance_held_pkr)}
+      <div className="flex justify-between gap-3 border-t bg-muted/40 px-3 py-2 font-semibold">
+        <span>To settle today</span>
+        <span className="tabular-nums">{formatMoney(hisab.settle_today_pkr)}</span>
+      </div>
+    </section>
   );
 }
 
@@ -176,6 +231,8 @@ export default function PartyStatementDetailPage() {
           </>
         ) : null}
       </div>
+
+      {data?.hisab && <HisabToday hisab={data.hisab} owed={data.total_owed_pkr} />}
 
       <DataTable
         columns={columns}

@@ -312,6 +312,11 @@ export default function PartyDetailPage() {
         description={party.name_urdu ?? undefined}
         actions={
           <>
+            {can(user, 'reports.financial') && (
+              <Button asChild variant="outline">
+                <Link href={`/reports/party-statement/${party.id}`}>Hisab</Link>
+              </Button>
+            )}
             {can(user, 'invoices.manage') && <BillRentButton partyId={party.id} />}
             <Button asChild variant="outline">
               <Link href={`/parties/${party.id}/edit`}>

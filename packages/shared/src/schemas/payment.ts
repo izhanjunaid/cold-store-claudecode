@@ -151,6 +151,29 @@ export const PartyLedgerEntry = z.object({
 export type PartyLedgerEntryType = z.infer<typeof PartyLedgerEntry>;
 
 // PartyLedgerResponse
+/** What a client pays to be clear today: the books' figure plus what is not in the books yet. */
+export const PartyHisab = z.object({
+  as_of: z.string(),
+  goods: z.array(
+    z.object({
+      lot_id: z.string().uuid(),
+      lot_number: z.string(),
+      marka: z.string().nullable(),
+      owner_party_name: z.string().nullable(),
+      commodity_name: z.string(),
+      bags: z.number(),
+      since: z.string(),
+      /** Rent to today not billed yet, sales tax included. */
+      rent_pkr: z.number(),
+    }),
+  ),
+  unbilled_rent_pkr: z.number(),
+  draft_bills_pkr: z.number(),
+  advance_held_pkr: z.number(),
+  settle_today_pkr: z.number(),
+});
+export type PartyHisabType = z.infer<typeof PartyHisab>;
+
 export const PartyLedgerResponse = z.object({
   party_id: z.string().uuid(),
   party_name: z.string(),
@@ -162,5 +185,7 @@ export const PartyLedgerResponse = z.object({
   /** Unpaid peshgi on this book, and the closing balance plus it (docs/31 A-1). */
   peshgi_outstanding_pkr: z.number().default(0),
   total_owed_pkr: z.number().default(0),
+  /** On the party statement that runs to today; null when it ends earlier. */
+  hisab: PartyHisab.nullable().optional(),
 });
 export type PartyLedgerResponseType = z.infer<typeof PartyLedgerResponse>;

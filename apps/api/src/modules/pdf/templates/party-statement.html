@@ -208,8 +208,74 @@
         <td colspan="6">Closing Balance / حتمی بیلنس</td>
         <td class="num">{{money closingBalancePkr}}</td>
       </tr>
+      {{#if peshgiOutstandingPkr}}
+      <tr class="total">
+        <td colspan="6">Peshgi unpaid / باقی پیشگی</td>
+        <td class="num">{{money peshgiOutstandingPkr}}</td>
+      </tr>
+      <tr class="closing">
+        <td colspan="6">Total owed / کل واجب الادا</td>
+        <td class="num">{{money totalOwedPkr}}</td>
+      </tr>
+      {{/if}}
     </tbody>
   </table>
+
+  {{#if hisab}}
+  <div class="section-title" style="margin-top: 5mm">Hisab to {{hisab.as_of}} / آج تک کا حساب</div>
+  <table class="ledger">
+    {{#if hisab.goods}}
+    <thead>
+      <tr>
+        <th>Lot</th>
+        <th>Goods in store</th>
+        <th>Marka</th>
+        <th>Since</th>
+        <th class="num">Qty</th>
+        <th class="num">Rent to today</th>
+      </tr>
+    </thead>
+    {{/if}}
+    <tbody>
+      {{#each hisab.goods}}
+      <tr>
+        <td>{{lot_number}}</td>
+        <td>{{commodity_name}}{{#if owner_party_name}} ({{owner_party_name}}){{/if}}</td>
+        <td>{{marka}}</td>
+        <td>{{since}}</td>
+        <td class="num">{{bags}}</td>
+        <td class="num">{{money rent_pkr}}</td>
+      </tr>
+      {{/each}}
+      <tr>
+        <td colspan="5">Owed on the statement / کھاتے کا بقایا</td>
+        <td class="num">{{money totalOwedPkr}}</td>
+      </tr>
+      {{#if hisab.unbilled_rent_pkr}}
+      <tr>
+        <td colspan="5">Rent to today, not billed yet / آج تک کا کرایہ</td>
+        <td class="num">{{money hisab.unbilled_rent_pkr}}</td>
+      </tr>
+      {{/if}}
+      {{#if hisab.draft_bills_pkr}}
+      <tr>
+        <td colspan="5">Bills not finalised / نامکمل بل</td>
+        <td class="num">{{money hisab.draft_bills_pkr}}</td>
+      </tr>
+      {{/if}}
+      {{#if hisab.advance_held_pkr}}
+      <tr>
+        <td colspan="5">Less advance held / منہا جمع ایڈوانس</td>
+        <td class="num">{{money hisab.advance_held_pkr}}</td>
+      </tr>
+      {{/if}}
+      <tr class="closing">
+        <td colspan="5">To settle today / آج ادا کرنے ہیں</td>
+        <td class="num">{{money hisab.settle_today_pkr}}</td>
+      </tr>
+    </tbody>
+  </table>
+  {{/if}}
 
   <div class="footer">
     Generated {{generatedAt}} &nbsp;•&nbsp; Subject to verification / تصدیق ضروری ہے
