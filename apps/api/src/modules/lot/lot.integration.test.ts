@@ -447,6 +447,7 @@ describe('Lot CRUD & inbound workflow', () => {
     const search = async (q: string) =>
       (JSON.parse((await app.inject({ method: 'GET', url: `/v1/lots?search=${encodeURIComponent(q)}`, headers: authHeaders(operatorToken) })).body).data as { id: string }[]).map((l) => l.id);
     expect(await search('QX-70441 ')).toEqual([id]);
+    expect(await search('qx-70441')).toEqual([id]); // any case, as an import compares them
     expect(await search('QX-7044')).toEqual([]);
   });
 

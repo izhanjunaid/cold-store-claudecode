@@ -62,7 +62,10 @@ export class LotRepository {
           take: 5001,
         }),
         this.prisma.lot.findFirst({
-          where: { facilityId: filters.facilityId, legacyReceiptNumber: filters.search.trim() },
+          where: {
+            facilityId: filters.facilityId,
+            legacyReceiptNumber: { equals: filters.search.trim(), mode: 'insensitive' },
+          },
           select: { id: true },
         }),
       ]);

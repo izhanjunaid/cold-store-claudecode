@@ -6,7 +6,7 @@
     - The withdrawal asks how many, with an "All" button. It used to open on Full, so a part withdrawal needed a switch first and a hurried one could empty the lot.
     - `GET /v1/lots/:id` returns `available_bags` (the balance less `openReservation()`), a blind key. The form offers and checks against it.
     - "Next lot, same truck" keeps its room unless the new goods may not go in it. Choosing the goods used to clear the room every time.
-    - The Dispatch Desk says how many lots match, shows up to 100, and finds a lot by its old paper receipt number (exact, looked up before the search: as one more OR test it cost every search the trigram indexes of 0048).
+    - The Dispatch Desk says how many lots match, shows up to 100, and finds a lot by its old paper receipt number (the whole number, any case; looked up before the search: as one more OR test it cost every search the trigram indexes of 0048).
     - Clicks, measured with the same truck on `main` and on the branch: two lots off one truck 17 → 15; a part withdrawal booked, billed and paid 6 → 5. `workflow-walk.spec.ts` holds both as ceilings.
   - **Part 2, money at the desk: not started.** A part payment or round sum at checkout (the rest counts as credit, so D1 still holds); the old balance and unused advances at checkout, for `billing.view` only; "hisab today" by extending the party statement with goods in store, their unbilled rent and advances; finalising a client's month-end rent bills together.
   - **Part 3, fewer steps for the munshi: not started.** Several lots booked at once for one truck; the gate says whether a truck brings or takes goods; a new client without leaving the arrival form; the munshi lands on the desk.
