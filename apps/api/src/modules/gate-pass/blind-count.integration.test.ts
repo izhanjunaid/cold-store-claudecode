@@ -210,6 +210,11 @@ describe('the guard reads no stock quantity', () => {
     });
   }
 
+  it("a lot's free bags: with the balance they would give away what is booked on the truck", async () => {
+    expect(json(await get(`/v1/lots/${lotId}`, securityToken)).data.available_bags).toBeNull();
+    expect(json(await get(`/v1/lots/${lotId}`, operatorToken)).data.available_bags).toBe(150);
+  });
+
   it('a lot search by marka then its withdrawals — the old two-step route to an expected count — gives the guard nothing', async () => {
     const found = json(await get(`/v1/lots?search=${lotNumber}`, securityToken)).data as { id: string }[];
     expect(found.length).toBeGreaterThan(0);

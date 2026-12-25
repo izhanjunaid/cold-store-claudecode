@@ -40,6 +40,8 @@ const CHAMBER = {
   current_occupancy_bags: 0,
   available_capacity_bags: 1000,
 };
+const ONION = { id: 'commodity-2', name: 'ONION' };
+let chamber: Omit<typeof CHAMBER, 'commodity_restriction_id'> & { commodity_restriction_id: string | null } = CHAMBER;
 const RATE_PLAN = { id: 'rate-1', name: 'Monthly', commodity_id: null, rate_type: 'MONTHLY_PER_BAG', rate_amount_pkr: 100 };
 const FACILITY = {
   id: 'fac-1',
@@ -54,9 +56,9 @@ function routeApiClient() {
   apiClient.mockImplementation((path: string, opts?: { method?: string; body?: unknown }) => {
     if (path === '/v1/dispatch/trucks') return Promise.resolve(trucksInside);
     if (path.startsWith('/v1/parties')) return Promise.resolve([PARTY]);
-    if (path.startsWith('/v1/commodities')) return Promise.resolve([COMMODITY]);
+    if (path.startsWith('/v1/commodities')) return Promise.resolve([COMMODITY, ONION]);
     if (path.startsWith('/v1/varieties')) return Promise.resolve([]);
-    if (path.startsWith('/v1/chambers') && !opts?.method) return Promise.resolve([CHAMBER]);
+    if (path.startsWith('/v1/chambers') && !opts?.method) return Promise.resolve([chamber]);
     if (path.startsWith('/v1/rate-plans')) return Promise.resolve([RATE_PLAN]);
     if (path.startsWith('/v1/facilities/me')) return Promise.resolve(facility);
     if (path === '/v1/lots' && opts?.method === 'POST') {
@@ -160,6 +162,27 @@ describe('LotCreatePage — Save & New', () => {
     // The goods change from lot to lot on a mixed truck.
     expect(screen.getByTestId('combobox-commodity_id')).not.toHaveTextContent(COMMODITY.name);
     expect(screen.getByLabelText(/^Quantity/)).toHaveValue(null);
+  }, 10_000);
+
+  // The button keeps the room; choosing the next goods used to throw it away again.
+  it.each([
+    ['stays when it takes any goods', null, true],
+    ['is cleared when it is kept for other goods', COMMODITY.id, false],
+  ])('after "Next lot, same truck", choosing the goods: the room %s', async (_name, restriction, kept) => {
+    chamber = { ...CHAMBER, commodity_restriction_id: restriction };
+    try {
+      renderPage();
+      await fillRequiredFields();
+      fireEvent.click(screen.getByRole('button', { name: /next lot, same truck/i }));
+      await waitFor(() => expect(screen.getByTestId('combobox-commodity_id')).not.toHaveTextContent(COMMODITY.name));
+
+      await pickCombobox('combobox-commodity_id', ONION.name);
+      await waitFor(() => expect(screen.getByTestId('combobox-commodity_id')).toHaveTextContent(ONION.name));
+      if (kept) expect(screen.getByTestId('combobox-chamber_id')).toHaveTextContent(CHAMBER.name);
+      else expect(screen.getByTestId('combobox-chamber_id')).not.toHaveTextContent(CHAMBER.name);
+    } finally {
+      chamber = CHAMBER;
+    }
   }, 10_000);
 
   it('defaults the inbound date to the viewer\'s local day (the server checks dates against Lahore\'s)', async () => {

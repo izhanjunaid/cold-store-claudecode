@@ -71,6 +71,7 @@ interface OwnershipEvent {
 
 import { daysInStorage } from './days-in-storage';
 import { settingsOn } from '../facility/settings-store';
+import { openReservation } from '../outbound/reservation';
 export { daysInStorage };
 
 function toResponse(lot: LotRecord) {
@@ -193,7 +194,14 @@ export class LotService {
       rule !== 'ALLOW' &&
       record.status === 'ACTIVE' &&
       (await unpaidPeshgiOnLot(this.prisma, facilityId, record)) > 0;
-    return { ...toResponse(record), secured_peshgi_unpaid: secured, peshgi_leave_rule: rule };
+    // What can still be booked: bags on withdrawals that have not left are not free.
+    const reserved = await openReservation(this.prisma, facilityId, id);
+    return {
+      ...toResponse(record),
+      available_bags: Math.max(0, record.currentBalanceBags - reserved.bags),
+      secured_peshgi_unpaid: secured,
+      peshgi_leave_rule: rule,
+    };
   }
 
   async getOwnershipHistory(facilityId: string, id: string) {

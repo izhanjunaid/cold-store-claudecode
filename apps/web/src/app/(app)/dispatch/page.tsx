@@ -13,6 +13,7 @@ import { formatMoney } from '@/lib/format';
 import { useAuthStore } from '@/stores/auth.store';
 import { useListQuery } from '@/hooks/use-list-query';
 import { useFacility, useWeightsShown } from '@/hooks/use-reference-data';
+import { Units } from '@/lib/units';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -90,6 +91,8 @@ export default function DispatchDeskPage() {
 
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
+  // The first eight matches, or up to a hundred once "Show more" is tapped.
+  const [showAll, setShowAll] = useState(false);
   const [bookLot, setBookLot] = useState<LotHit | null>(null);
   // The sheet carries its lot: a row from the waiting card may be older than the queue below.
   const [checkout, setCheckout] = useState<{ id: string; lotId?: string } | null>(null);
@@ -100,17 +103,22 @@ export default function DispatchDeskPage() {
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(search.trim()), 250);
+    const t = setTimeout(() => {
+      setDebounced(search.trim());
+      setShowAll(false);
+    }, 250);
     return () => clearTimeout(t);
   }, [search]);
 
   // Lots to withdraw from: the same search the command palette uses.
-  const { data: lotHits = [] } = useQuery({
-    queryKey: ['dispatch', 'lot-search', debounced],
-    queryFn: async () =>
-      (await apiClientList<LotHit>(`/v1/lots?search=${encodeURIComponent(debounced)}&status=ACTIVE&per_page=8`)).data,
+  const { data: lotPage } = useQuery({
+    queryKey: ['dispatch', 'lot-search', debounced, showAll],
+    queryFn: () =>
+      apiClientList<LotHit>(`/v1/lots?search=${encodeURIComponent(debounced)}&status=ACTIVE&per_page=${showAll ? 100 : 8}`),
     enabled: canQuery && debounced.length >= 2,
   });
+  const lotHits = lotPage?.data ?? [];
+  const lotTotal = lotPage?.meta?.total ?? lotHits.length;
 
   // Trucks inside, each with what is booked onto it (the gate's own reading of a truck's load).
   // Their plates are one tap away when booking, so the gate matches them exactly.
@@ -231,7 +239,7 @@ export default function DispatchDeskPage() {
               ref={searchRef}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Lot #, marka, party or vehicle…"
+              placeholder="Lot #, marka, party, vehicle or old receipt #…"
               aria-label="Find a lot"
               className="h-11 pl-9 text-base"
             />
@@ -252,12 +260,24 @@ export default function DispatchDeskPage() {
                     <span className="truncate">{lot.owner_party_name ?? '—'}</span>
                     {lot.marka && <span className="rounded bg-secondary px-1.5 py-0.5 text-xs font-semibold">{lot.marka}</span>}
                     <span className="ml-auto shrink-0 tabular-nums text-muted-foreground">
-                      {lot.current_balance_bags.toLocaleString()} bags
+                      {lot.current_balance_bags.toLocaleString()} <Units of={lot.commodity_name} />
                     </span>
                   </button>
                 </li>
               ))}
             </ul>
+          )}
+          {lotTotal > lotHits.length && (
+            <div className="flex max-w-xl items-center gap-2 text-sm text-muted-foreground">
+              Showing {lotHits.length} of {lotTotal.toLocaleString()} lots.
+              {showAll ? (
+                ' Type more to narrow it down.'
+              ) : (
+                <Button size="sm" variant="outline" onClick={() => setShowAll(true)}>
+                  Show more
+                </Button>
+              )}
+            </div>
           )}
         </CardContent>
       </Card>

@@ -338,6 +338,43 @@ describe('Outbound Events', () => {
     expect(dbLot?.closedAt).not.toBeNull();
   });
 
+  it('9b. two part withdrawals that empty the lot both dispatch, and the second closes it', async () => {
+    // What "All" books on a lot with bags already on another truck: the 18 of 30 still free, a PARTIAL.
+    const lot = await createLot(30);
+    const ids: string[] = [];
+    for (const bags of [12, 18]) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/v1/outbound-events',
+        headers: authHeaders(operatorToken),
+        payload: { lot_id: lot.id, withdrawal_type: 'PARTIAL', quantity_withdrawn_bags: bags, outbound_date: '2026-04-20' },
+      });
+      expect(res.statusCode, res.body).toBe(201);
+      ids.push(JSON.parse(res.body).data.id);
+    }
+
+    const after = [];
+    const billed = [];
+    for (const id of ids) {
+      const res = await app.inject({
+        method: 'POST',
+        url: `/v1/outbound-events/${id}/finalize`,
+        headers: authHeaders(managerToken),
+        payload: {},
+      });
+      expect(res.statusCode, res.body).toBe(200);
+      const invoice = await prisma.invoice.findUniqueOrThrow({
+        where: { id: JSON.parse(res.body).data.invoice_id },
+        include: { lineItems: true },
+      });
+      billed.push(invoice.lineItems.map((l) => Number(l.quantity)));
+      const row = await prisma.lot.findUniqueOrThrow({ where: { id: lot.id } });
+      after.push([row.currentBalanceBags, row.status]);
+    }
+    expect(after).toEqual([[18, 'ACTIVE'], [0, 'CLOSED']]);
+    expect(billed).toEqual([[12], [18]]);
+  });
+
   it('10. A withdrawal never weighed is dispatched (weight is optional, docs/27)', async () => {
     const lot = await createLot(60);
     const createRes = await app.inject({

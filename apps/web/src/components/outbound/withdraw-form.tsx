@@ -33,6 +33,8 @@ interface Lot {
   billing_party_name: string | null;
   commodity_name: string | null;
   current_balance_bags: number;
+  /** The balance less the bags on withdrawals that have not left: what can still be booked. */
+  available_bags?: number | null;
   /** These goods secure an unpaid peshgi (docs/32 2.7). */
   secured_peshgi_unpaid?: boolean;
   peshgi_leave_rule?: 'ALLOW' | 'WARN' | 'MANAGER';
@@ -75,7 +77,6 @@ export function WithdrawForm({ lotId, variant = 'page', onCreated, onCancel, pla
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({
-    withdrawal_type: 'FULL' as 'FULL' | 'PARTIAL',
     quantity_withdrawn_bags: '',
     // The viewer's calendar day: the UTC date read as yesterday before 05:00 in Lahore.
     outbound_date: localIsoDate(),
@@ -137,18 +138,21 @@ export function WithdrawForm({ lotId, variant = 'page', onCreated, onCancel, pla
   const notInside = !fixedPlate && platesKnown && typedPlate.length >= 2 && !plates.some((p) => normalizePlate(p) === typedPlate);
   const strictPlate = facility?.settings?.book_only_trucks_inside === true && !isManager;
 
+  // Bags already on withdrawals that have not left cannot be booked twice (the server refuses them).
+  const balance = lot?.current_balance_bags ?? 0;
+  const free = lot?.available_bags ?? balance;
+  const booked = balance - free;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     if (!lot) return;
-    if (form.withdrawal_type === 'PARTIAL') {
-      const qty = Number(form.quantity_withdrawn_bags);
-      if (!qty || qty <= 0) return setError('Enter the quantity to withdraw');
-      if (qty >= lot.current_balance_bags)
-        return setError(
-          `Partial quantity must be less than current balance (${lot.current_balance_bags}). Use FULL to withdraw the whole lot.`,
-        );
-    }
+    const qty = Number(form.quantity_withdrawn_bags);
+    if (!Number.isInteger(qty) || qty <= 0) return setError('Enter the quantity to withdraw');
+    if (qty > free)
+      return setError(
+        `Only ${free.toLocaleString()} can be booked${booked > 0 ? `; ${booked.toLocaleString()} are on other withdrawals` : ''}.`,
+      );
     // The gate matches the outgoing truck by its plate, so it is not optional here.
     const plate = form.vehicle_number.trim();
     if (normalizePlate(plate).length < 2) return setError("Enter the truck's number plate");
@@ -157,10 +161,10 @@ export function WithdrawForm({ lotId, variant = 'page', onCreated, onCancel, pla
       return setError('Tick “Third-party release” to confirm, or pick the owner as receiver.');
     setSubmitting(true);
     try {
-      const qty = form.withdrawal_type === 'FULL' ? lot.current_balance_bags : Number(form.quantity_withdrawn_bags);
       const body: Record<string, unknown> = {
         lot_id: lotId,
-        withdrawal_type: form.withdrawal_type,
+        // FULL is the server's word for "this empties the lot".
+        withdrawal_type: qty === balance ? 'FULL' : 'PARTIAL',
         quantity_withdrawn_bags: qty,
         outbound_date: form.outbound_date,
       };
@@ -265,44 +269,40 @@ export function WithdrawForm({ lotId, variant = 'page', onCreated, onCancel, pla
 
       <EntrySheet autoFocus={false}>
         <EntryGroup title="Withdrawal" columns={variant === 'sheet' ? 2 : 4}>
-          <div className="col-span-full">
-            <Label className="mb-2 block"><T>Withdrawal type</T></Label>
-            <div className="flex gap-2">
-              {(['FULL', 'PARTIAL'] as const).map((t) => (
-                <Button
-                  type="button"
-                  key={t}
-                  variant={form.withdrawal_type === t ? 'default' : 'outline'}
-                  onClick={() => setForm({ ...form, withdrawal_type: t })}
-                >
-                  {t === 'FULL' ? <>Full ({lot.current_balance_bags} <Units of={lot.commodity_name} />)</> : 'Partial'}
-                </Button>
-              ))}
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {form.withdrawal_type === 'FULL'
-                ? 'Everything left is dispatched; the lot closes after finalization.'
-                : 'Enter how much to withdraw; the rest stays in storage.'}
-            </p>
-          </div>
-
-          {form.withdrawal_type === 'PARTIAL' && (
-            <div className="space-y-1.5">
-              <Label>
-                Bags to withdraw <span className="text-destructive">*</span>{' '}
-                <span className="font-normal text-muted-foreground">(max {lot.current_balance_bags - 1})</span>
-              </Label>
+          <div className="col-span-full space-y-1.5">
+            <Label htmlFor="quantity_withdrawn_bags">
+              <T>Quantity</T> <span className="text-destructive">*</span>
+            </Label>
+            <div className="flex flex-wrap items-center gap-2">
               <Input
+                id="quantity_withdrawn_bags"
                 type="number"
                 min={1}
-                max={lot.current_balance_bags - 1}
+                max={free}
+                autoFocus
                 value={form.quantity_withdrawn_bags}
                 onChange={(e) => setForm({ ...form, quantity_withdrawn_bags: e.target.value })}
-                className="tabular-nums"
+                className="w-32 tabular-nums"
                 required
               />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={free === 0}
+                onClick={() => setForm({ ...form, quantity_withdrawn_bags: String(free) })}
+              >
+                <T>All</T> ({free.toLocaleString()} <Units of={lot.commodity_name} />)
+              </Button>
             </div>
-          )}
+            {booked > 0 && (
+              <p className="text-xs text-amber-600">
+                {booked.toLocaleString()} <Units of={lot.commodity_name} /> already booked on other withdrawals.
+              </p>
+            )}
+            {balance > 0 && Number(form.quantity_withdrawn_bags) === balance && (
+              <p className="text-xs text-muted-foreground">Everything left goes out; the lot closes once it is dispatched.</p>
+            )}
+          </div>
 
           <div className="space-y-1.5">
             <Label htmlFor="outbound_date"><T>Outbound date</T> <span className="text-destructive">*</span></Label>

@@ -20,6 +20,8 @@ export const BLIND_KEYS: ReadonlySet<string> = new Set([
   // Stock quantities
   'quantity_bags',
   'current_balance_bags',
+  // Balance less this shows what is booked on the truck at the gate.
+  'available_bags',
   'parent_current_balance_bags',
   'quantity_withdrawn_bags',
   'bags',

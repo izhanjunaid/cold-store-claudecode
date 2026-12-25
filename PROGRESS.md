@@ -1,6 +1,19 @@
 # ColdChain — Build Progress
 
 ## Current Status
+- **Workflow review (2026-12-23): the order of the steps fits the trade; the money step at the desk does not yet.** Checkout settles one bill at a time, while regular clients run a khata. The work is in three parts, each on its own branch and PR.
+  - **Part 1, quick fixes: built on `feat/workflow-1-quick-fixes`, not merged. No migration.**
+    - The withdrawal asks how many, with an "All" button. It used to open on Full, so a part withdrawal needed a switch first and a hurried one could empty the lot.
+    - `GET /v1/lots/:id` returns `available_bags` (the balance less `openReservation()`), a blind key. The form offers and checks against it.
+    - "Next lot, same truck" keeps its room unless the new goods may not go in it. Choosing the goods used to clear the room every time.
+    - The Dispatch Desk says how many lots match, shows up to 100, and finds a lot by its old paper receipt number (the whole number, any case; looked up before the search: as one more OR test it cost every search the trigram indexes of 0048).
+    - Clicks, measured with the same truck on `main` and on the branch: two lots off one truck 17 → 15; a part withdrawal booked, billed and paid 6 → 5. `workflow-walk.spec.ts` holds both as ceilings.
+  - **Part 2, money at the desk: not started.** A part payment or round sum at checkout (the rest counts as credit, so D1 still holds); the old balance and unused advances at checkout, for `billing.view` only; "hisab today" by extending the party statement with goods in store, their unbilled rent and advances; finalising a client's month-end rent bills together.
+  - **Part 3, fewer steps for the munshi: not started.** Several lots booked at once for one truck; the gate says whether a truck brings or takes goods; a new client without leaving the arrival form; the munshi lands on the desk.
+  - **Waiting on the owner:**
+    1. Do clients at the desk pay part or round sums, or always the exact bill? If always exact, the amount box is dropped.
+    2. "Per month" rent counts 30-day blocks, so 1 January to 1 February bills two months. Is that how the store charges? `MONTHLY_PER_BAG` itself must not change: it would reprice lots already in store.
+    3. For goods sold on a client's behalf (X-1): who receives the money, and what is deducted?
 - **Redesign program (correct for the trade, configurable by settings): every stage (0 to 10) is merged to `main` (PRs #53 to #63, the last on 2026-12-02) and tagged v0.10.0. **Promoted to `:stable` on 2026-12-15** (run 49496498296; `:stable` and `:v0.10.0` have the same image digests). The owner chose to wipe the client's box and install fresh, starting empty, so there was no trial update on a backup. The install runbook is `dist/SETUP-STEPS.md` (local, not shipped).**
   - `docs/29_domain_brief.md` (how the trade works, where stores differ, glossary), `docs/30_questionnaire.md` (Urdu and English, for owners and munshis), `docs/31_module_audit.md` (findings and measured timings), `docs/32_redesign_plan.md` (the plan and **the progress file to continue from**).
   - Stage 0 fixes the two Critical rent errors on change of owner (T-1, T-2), the dashboard and aging failure above 32,767 bills (F-0), peshgi left out of what a client owes (A-1, P-2) and the lot search speed. Migrations 0047 (`lots.season_fee_billed`) and 0048 (text-search indexes). All three are still open on `main` until the branch is merged. Detail: `docs/32` "Stage 0 as built". PR #53 is open with CI green; merging is the owner's word.

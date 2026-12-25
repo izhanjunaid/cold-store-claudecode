@@ -404,6 +404,53 @@ describe('Lot CRUD & inbound workflow', () => {
     expect(body.data.days_in_storage).toBeGreaterThanOrEqual(0);
   });
 
+  it('GET /v1/lots/:id — available_bags leaves out bags on withdrawals that have not left', async () => {
+    const page = async (id: string) =>
+      JSON.parse((await app.inject({ method: 'GET', url: `/v1/lots/${id}`, headers: authHeaders(operatorToken) })).body).data;
+    const made = await app.inject({
+      method: 'POST',
+      url: '/v1/lots',
+      headers: authHeaders(operatorToken),
+      payload: baseLot({ owner_party_id: ownerPartyId, quantity_bags: 9 }),
+    });
+    expect(made.statusCode, made.body).toBe(201);
+    const lot = JSON.parse(made.body).data;
+    expect(await page(lot.id)).toMatchObject({ current_balance_bags: 9, available_bags: 9 });
+
+    const booked = await app.inject({
+      method: 'POST',
+      url: '/v1/outbound-events',
+      headers: authHeaders(operatorToken),
+      payload: { lot_id: lot.id, withdrawal_type: 'PARTIAL', quantity_withdrawn_bags: 4, outbound_date: lot.inbound_date, vehicle_number: 'LEB-4004' },
+    });
+    expect(booked.statusCode, booked.body).toBe(201);
+    // Still nine in the room, but only five can be booked.
+    expect(await page(lot.id)).toMatchObject({ current_balance_bags: 9, available_bags: 5 });
+
+    // Cancelled: the four are free again.
+    await prisma.outboundEvent.update({ where: { id: JSON.parse(booked.body).data.id }, data: { status: 'CANCELLED' } });
+    expect(await page(lot.id)).toMatchObject({ current_balance_bags: 9, available_bags: 9 });
+  });
+
+  it('GET /v1/lots?search= — finds a lot by the number on its old paper receipt, whole number only', async () => {
+    const made = await app.inject({
+      method: 'POST',
+      url: '/v1/lots',
+      headers: authHeaders(operatorToken),
+      payload: baseLot({ owner_party_id: ownerPartyId, quantity_bags: 2 }),
+    });
+    expect(made.statusCode, made.body).toBe(201);
+    const id = JSON.parse(made.body).data.id as string;
+    // Only an import writes this column.
+    await prisma.lot.update({ where: { id }, data: { legacyReceiptNumber: 'QX-70441' } });
+
+    const search = async (q: string) =>
+      (JSON.parse((await app.inject({ method: 'GET', url: `/v1/lots?search=${encodeURIComponent(q)}`, headers: authHeaders(operatorToken) })).body).data as { id: string }[]).map((l) => l.id);
+    expect(await search('QX-70441 ')).toEqual([id]);
+    expect(await search('qx-70441')).toEqual([id]); // any case, as an import compares them
+    expect(await search('QX-7044')).toEqual([]);
+  });
+
   it('GET /v1/lots/:id/ownership-history — returns INITIAL event', async () => {
     const res = await app.inject({
       method: 'GET',
