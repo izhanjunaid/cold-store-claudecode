@@ -73,6 +73,7 @@ export async function buildLoadSlip(
           id: true,
           receiptNumber: true,
           paymentMethod: true,
+          isAdvance: true,
           clearanceStatus: true,
           party: { select: { name: true } },
           createdByUser: { select: { name: true } },
@@ -88,7 +89,8 @@ export async function buildLoadSlip(
     const uncleared = a.payment.clearanceStatus === 'PENDING';
     const r = receipts.get(a.payment.id) ?? {
       receiptNumber: a.payment.receiptNumber ?? '—',
-      mode: uncleared ? `${a.payment.paymentMethod} (not cleared)` : a.payment.paymentMethod,
+      // Paid ahead, not at this dispatch: its own method would read as money taken today.
+      mode: a.payment.isAdvance ? 'ADVANCE' : uncleared ? `${a.payment.paymentMethod} (not cleared)` : a.payment.paymentMethod,
       partyName: a.payment.party.name,
       collectedBy: a.payment.createdByUser.name,
       amountPkr: 0,

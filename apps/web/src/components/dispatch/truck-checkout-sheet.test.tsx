@@ -107,6 +107,14 @@ describe('TruckCheckoutSheet — a party’s advance', () => {
       { billing_party_id: 'pb', book_type: 'PACCI', mode: 'CASH', advance_pkr: 100 },
     ]);
   });
+
+  it('says so on the button when advances cover the whole truck', async () => {
+    preview.groups[0].khata = { owed_pkr: 0, peshgi_pkr: 0, advance_pkr: 5_000 };
+    preview.groups[1].khata = { owed_pkr: 0, peshgi_pkr: 0, advance_pkr: 5_000 };
+    renderSheet();
+    for (const box of await screen.findAllByRole('checkbox', { name: /Pay from their advance/ })) fireEvent.click(box);
+    expect(screen.getByRole('button', { name: 'Check out truck, paid from advance' })).toBeEnabled();
+  });
 });
 
 describe('TruckCheckoutSheet — the load slip tab (docs/28 D8)', () => {

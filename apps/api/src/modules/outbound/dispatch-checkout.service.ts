@@ -852,6 +852,9 @@ export class DispatchCheckoutService {
 
     const locked = (await this.lockLoad(tx, facilityId, [id])).get(id);
     if (!locked) throw Errors.OUTBOUND_NOT_FOUND();
+    // Before the advance is looked at: sent twice, the second would find it used up and say "not enough".
+    if (locked.status === 'DISPATCHED') throw Errors.OUTBOUND_ALREADY_FINALIZED();
+    if (locked.status === 'CANCELLED') throw Errors.OUTBOUND_CANCELLED();
     const [held = []] = body.payment.advance_pkr
       ? await this.payments.holdAdvances(tx, facilityId, role, [
           { partyId: locked.billingPartyId, book: locked.bookType, amountPkr: body.payment.advance_pkr },
@@ -929,19 +932,19 @@ export class DispatchCheckoutService {
     tx: Prisma.TransactionClient,
     facilityId: string,
     outboundIds: string[],
-  ): Promise<Map<string, { lotId: string; billingPartyId: string; bookType: BookType }>> {
+  ): Promise<Map<string, { lotId: string; status: string; billingPartyId: string; bookType: BookType }>> {
     for (const id of [...outboundIds].sort()) {
       if (!(await lockRow(tx, 'outbound_events', id, facilityId))) throw Errors.OUTBOUND_NOT_FOUND();
     }
     const rows = await tx.outboundEvent.findMany({
       where: { facilityId, id: { in: outboundIds } },
-      select: { id: true, lotId: true, lot: { select: { billingPartyId: true, bookType: true } } },
+      select: { id: true, lotId: true, status: true, lot: { select: { billingPartyId: true, bookType: true } } },
     });
     for (const lotId of [...new Set(rows.map((r) => r.lotId))].sort()) {
       if (!(await lockRow(tx, 'lots', lotId, facilityId))) throw Errors.LOT_NOT_FOUND();
     }
     return new Map(
-      rows.map((r) => [r.id, { lotId: r.lotId, billingPartyId: r.lot.billingPartyId, bookType: r.lot.bookType }]),
+      rows.map((r) => [r.id, { lotId: r.lotId, status: r.status, billingPartyId: r.lot.billingPartyId, bookType: r.lot.bookType }]),
     );
   }
 

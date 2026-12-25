@@ -369,7 +369,7 @@ export function TruckCheckoutSheet({
             Cancel
           </Button>
           <Button onClick={submit} disabled={blocked || submitting}>
-            {submitting ? 'Working…' : `Check out truck ${formatMoney(due)}`}
+            {submitting ? 'Working…' : due === 0 && total > 0 ? 'Check out truck, paid from advance' : `Check out truck ${formatMoney(due)}`}
           </Button>
         </SheetFooter>
       </SheetContent>

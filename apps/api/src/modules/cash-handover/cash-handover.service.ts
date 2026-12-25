@@ -116,10 +116,11 @@ export class CashHandoverService {
         },
         select: {
           finalizedBy: true,
+          finalizedAt: true,
           totalPkr: true,
           allocations: {
             where: { voidedAt: null, payment: { clearanceStatus: { not: 'BOUNCED' } } },
-            select: { allocatedAmountPkr: true, payment: { select: { createdBy: true, createdAt: true } } },
+            select: { allocatedAmountPkr: true, payment: { select: { createdBy: true, createdAt: true, isAdvance: true } } },
           },
         },
       }),
@@ -171,9 +172,12 @@ export class CashHandoverService {
       } else r.other_collected_pkr += net;
     }
     for (const inv of invoices) {
-      // Credit billed: what the collector's own receipts of the day did not cover.
+      // Credit billed: what neither the collector's own receipts of the day nor an advance already held covered.
       const paid = inv.allocations
-        .filter((a) => a.payment.createdBy === inv.finalizedBy && a.payment.createdAt >= from && a.payment.createdAt < to)
+        .filter(
+          ({ payment: p }) =>
+            (p.createdBy === inv.finalizedBy && p.createdAt >= from && p.createdAt < to) || (p.isAdvance && p.createdAt < inv.finalizedAt!),
+        )
         .reduce((s, a) => s + Number(a.allocatedAmountPkr), 0);
       row(inv.finalizedBy!).credit_billed_pkr += Math.max(0, Number(inv.totalPkr) - paid);
     }

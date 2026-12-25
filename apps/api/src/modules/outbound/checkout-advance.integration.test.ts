@@ -165,6 +165,24 @@ describe('an advance used on the bill', () => {
     expect(await prisma.payment.count({ where: { partyId: party } })).toBe(1);
   });
 
+  it('the day card counts a bill paid from an advance as paid, not as credit given', async () => {
+    const party = await fx.party('Day Card Party');
+    await advance(party, 400, {}, fx.tokens.owner); // taken by someone else, before this bill
+    const id = await booked(party, 20);
+    const { total_pkr: total } = await preview(id);
+    const mine = async () => {
+      const r = await fx.call('GET', '/v1/dispatch/day', fx.tokens.manager);
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      const rows = r.body.data.rows as { role: string; credit_billed_pkr: number; cash_collected_pkr: number }[];
+      const row = rows.find((x) => x.role === 'MANAGER')!;
+      return { credit: row.credit_billed_pkr, cash: row.cash_collected_pkr };
+    };
+    const before = await mine();
+    expect((await checkout(id, total, { mode: 'CASH', advance_pkr: 400 })).status).toBe(200);
+    const after = await mine();
+    expect([after.credit - before.credit, after.cash - before.cash]).toEqual([0, total - 400]);
+  });
+
   it('refuses more than the bill, or more than is held, and writes nothing', async () => {
     const party = await fx.party('Too Much Advance Party');
     await advance(party, 600);
@@ -175,6 +193,25 @@ describe('an advance used on the bill', () => {
     expect((await checkout(id, total, { mode: 'CASH', advance_pkr: total + 1 })).status).toBe(400);
     await expectUntouched(id);
     expect(await held(party)).toBe(50_600);
+  });
+
+  it('the same checkout sent twice, or a cancelled one: says so, never "the advance is not enough"', async () => {
+    const party = await fx.party('Sent Twice Party');
+    const id = await booked(party, 20);
+    const { total_pkr: total } = await preview(id);
+    const receipt = await advance(party, total);
+    const send = () => checkout(id, total, { mode: 'CASH', advance_pkr: total });
+    expect((await send()).status).toBe(200);
+    // The advance is used up now: a clerk told so would ask for the money again.
+    const again = await send();
+    expect([again.status, again.body.error.code]).toEqual([409, 'OUTBOUND_ALREADY_FINALIZED']);
+    expect(await prisma.invoice.count({ where: { outboundEventId: id } })).toBe(1);
+    expect(await prisma.paymentAllocation.count({ where: { paymentId: receipt } })).toBe(1);
+
+    const gone = await booked(party, 20);
+    const cancelled = await fx.call('POST', `/v1/outbound-events/${gone}/cancel`, fx.tokens.manager, { reason: 'Truck did not come' });
+    expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200);
+    expect((await checkout(gone, total, { mode: 'CASH', advance_pkr: total })).body.error.code).toBe('OUTBOUND_CANCELLED');
   });
 
   it('two checkouts at once for the same advance: one gets it, the other is refused whole', async () => {
@@ -260,7 +297,7 @@ describe('an advance used on a whole truck', () => {
     // The driver's slip names both receipts, each for what it paid on these bills, and nothing on credit.
     const user = await prisma.user.findFirstOrThrow({ where: { facilityId: TEST_FACILITY_ID }, select: { id: true } });
     const slip = await buildLoadSlip(prisma, TEST_FACILITY_ID, pass, user.id);
-    expect(slip.receipts.map((x) => x.amountPkr).sort((a, b) => a - b)).toEqual([250, use]);
+    expect(slip.receipts.map((x) => [x.mode, x.amountPkr]).sort()).toEqual([['ADVANCE', use], ['CASH', 250]]);
     expect(slip.credit).toEqual([]);
   });
 });
