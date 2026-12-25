@@ -5,6 +5,8 @@ import type { PartyHisabType } from '@coldchain/shared';
 
 // Register equality helper used in the template
 Handlebars.registerHelper('eq', (a: unknown, b: unknown) => a === b);
+Handlebars.registerHelper('negative', (n: unknown) => Number(n) < 0);
+Handlebars.registerHelper('abs', (n: unknown) => Math.abs(Number(n)));
 
 /** Facility `number_format`. en-PK groups internationally; only en-IN is lakh/crore. */
 export type PdfNumberLocale = 'en-PK' | 'en-IN';

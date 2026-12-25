@@ -139,6 +139,13 @@ export const Errors = {
       409,
       'expected_total_pkr',
     ),
+  ADVANCE_CHANGED: () =>
+    new AppError(
+      'ADVANCE_CHANGED',
+      'The advance held for this client is no longer enough for the amount shown. Review the bill again.',
+      409,
+      'advance_pkr',
+    ),
   RENT_BILLS_CHANGED: (expected: number, actual: number) =>
     new AppError(
       'RENT_BILLS_CHANGED',

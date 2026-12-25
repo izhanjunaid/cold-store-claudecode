@@ -82,6 +82,7 @@ describe('redactBagCounts', () => {
       weight_dispute_note: 'Declared 2,010 kg, kanta 2,000 kg',
       release: { state: 'PAYMENT_PENDING', outstanding_pkr: 12_000, cheque_pending: false },
       credit_authorized_amount_pkr: 9_000,
+      khata: { owed_pkr: 4_000, peshgi_pkr: 0, advance_pkr: 500 },
       total_pkr: 500, // not a guard-facing field; left alone
     });
     expect(out).toEqual({
@@ -93,6 +94,7 @@ describe('redactBagCounts', () => {
       weight_dispute_note: null,
       release: { state: 'PAYMENT_PENDING', outstanding_pkr: null, cheque_pending: false },
       credit_authorized_amount_pkr: null,
+      khata: null,
       total_pkr: 500,
     });
   });

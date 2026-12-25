@@ -37,4 +37,14 @@ describe('the printed party statement', () => {
     });
     for (const text of ['LOT-77', '340', '27,200', '1,500', '5,000', 'To settle today', '35,700']) expect(html).toContain(text);
   });
+
+  it('says "In credit" when the store holds more than the client owes, never a minus to settle', () => {
+    const html = renderPartyStatementHtml({
+      ...base,
+      hisab: { as_of: '2026-12-24', goods: [], unbilled_rent_pkr: 0, draft_bills_pkr: 0, advance_held_pkr: 20000, settle_today_pkr: -8000 },
+    });
+    expect(html).toContain('In credit today');
+    expect(html).toContain('>8,000.00<');
+    expect(html).not.toContain('To settle today');
+  });
 });

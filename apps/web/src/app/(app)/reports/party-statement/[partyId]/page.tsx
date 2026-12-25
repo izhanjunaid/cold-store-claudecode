@@ -77,8 +77,8 @@ function HisabToday({ hisab, owed }: { hisab: PartyHisabType; owed: number }) {
       {hisab.draft_bills_pkr !== 0 && line('Bills not finalised', hisab.draft_bills_pkr)}
       {hisab.advance_held_pkr !== 0 && line('Less advance held', -hisab.advance_held_pkr)}
       <div className="flex justify-between gap-3 border-t bg-muted/40 px-3 py-2 font-semibold">
-        <span>To settle today</span>
-        <span className="tabular-nums">{formatMoney(hisab.settle_today_pkr)}</span>
+        <span>{hisab.settle_today_pkr < 0 ? 'In credit today' : 'To settle today'}</span>
+        <span className="tabular-nums">{formatMoney(Math.abs(hisab.settle_today_pkr))}</span>
       </div>
     </section>
   );

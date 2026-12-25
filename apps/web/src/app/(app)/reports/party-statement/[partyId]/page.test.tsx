@@ -118,6 +118,17 @@ describe('Party statement — hisab today', () => {
     expect(hisab).not.toHaveTextContent('Bills not finalised');
   });
 
+  it('says "In credit" when the store holds more than the client owes', async () => {
+    apiClient.mockResolvedValue({
+      ...LEDGER,
+      hisab: { as_of: '2026-12-24', goods: [], unbilled_rent_pkr: 0, draft_bills_pkr: 0, advance_held_pkr: 20000, settle_today_pkr: -8000 },
+    });
+    renderPage();
+    const hisab = await screen.findByRole('region', { name: 'Hisab today' });
+    expect(hisab).toHaveTextContent(/In credit todayRs\s?8,000/);
+    expect(hisab).not.toHaveTextContent('To settle today');
+  });
+
   it('shows no hisab on a statement that ends before today', async () => {
     apiClient.mockResolvedValue({ ...LEDGER, hisab: null });
     renderPage();

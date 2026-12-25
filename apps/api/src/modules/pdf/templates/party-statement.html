@@ -270,8 +270,8 @@
       </tr>
       {{/if}}
       <tr class="closing">
-        <td colspan="5">To settle today / آج ادا کرنے ہیں</td>
-        <td class="num">{{money hisab.settle_today_pkr}}</td>
+        <td colspan="5">{{#if (negative hisab.settle_today_pkr)}}In credit today / آج جمع ہیں{{else}}To settle today / آج ادا کرنے ہیں{{/if}}</td>
+        <td class="num">{{money (abs hisab.settle_today_pkr)}}</td>
       </tr>
     </tbody>
   </table>

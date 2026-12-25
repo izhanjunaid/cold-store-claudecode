@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { MANAGER_ALLOW_TEXT, round2, type ManagerAllowCode, type ManagerAskCode } from '@coldchain/shared';
 import { apiClient, ApiError } from '@/lib/api-client';
 import { can } from '@/lib/permissions';
+import { hasMinRole } from '@/lib/rbac';
 import { qk } from '@/lib/query-keys';
 import { formatMoney } from '@/lib/format';
 import { openPdfTab } from '@/lib/open-pdf';
@@ -16,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RackPicks, picksTotal, toPickedFrom, type RackPicksValue } from '@/components/outbound/rack-picks';
 import { CallManager, askForRefusal } from './call-manager';
+import { KhataLine, advanceFor, type Khata } from './khata-line';
 import {
   Sheet,
   SheetBody,
@@ -50,6 +52,7 @@ export interface CheckoutPreview {
   gst_rate: number;
   gst_amount_pkr: number;
   total_pkr: number;
+  khata?: Khata;
   /** On a truck's line: what a manager allowed this withdrawal today (a charge left off is a line's), and who. */
   allows?: ManagerAllowCode[];
   allowed_by_name?: string | null;
@@ -108,6 +111,7 @@ export function CheckoutSheet({
   const [mode, setMode] = useState<Mode>('CASH');
   const [reference, setReference] = useState('');
   const [chequeDate, setChequeDate] = useState('');
+  const [useAdvance, setUseAdvance] = useState(false);
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
   const [picks, setPicks] = useState<RackPicksValue>({});
   const [submitting, setSubmitting] = useState(false);
@@ -132,6 +136,7 @@ export function CheckoutSheet({
       setMode(holdsKeys && !canCollect ? 'CREDIT' : 'CASH');
       setReference('');
       setChequeDate('');
+      setUseAdvance(false);
       setSkipped(new Set());
       setPicks({});
       setError(null);
@@ -146,6 +151,10 @@ export function CheckoutSheet({
   const subTotal = round2((preview?.storage_line.amount_pkr ?? 0) + keptServices.reduce((s, l) => s + l.amount_pkr, 0));
   const gst = round2(subTotal * ((preview?.gst_rate ?? 0) / 100));
   const total = round2(subTotal + gst);
+  // The server takes exactly this much from the advance, or refuses the checkout.
+  const fromAdvance = advanceFor(preview?.khata, useAdvance, total);
+  const due = round2(total - fromAdvance);
+  const paidByAdvance = fromAdvance > 0 && due === 0;
 
   // Without the manager keys the owner's solo switch is the only way in: cash in full, or credit a
   // standing approval covers, with every charge kept. The server enforces the same rules.
@@ -185,9 +194,8 @@ export function CheckoutSheet({
     !canFinish ||
     unweighed.length > 0 ||
     overPicked ||
-    !modeOffered(mode) ||
-    (mode === 'CHEQUE' && !chequeDate) ||
-    (needsReference && reference.trim().length === 0);
+    (!paidByAdvance &&
+      (!modeOffered(mode) || (mode === 'CHEQUE' && !chequeDate) || (needsReference && reference.trim().length === 0)));
 
   async function submit() {
     if (!preview) return;
@@ -204,22 +212,31 @@ export function CheckoutSheet({
           expected_total_pkr: total,
           ...(skipped.size > 0 ? { skip_service_charge_ids: [...skipped] } : {}),
           ...(pickedFrom.length > 0 ? { picked_from: pickedFrom } : {}),
-          payment: {
-            mode,
-            ...(reference.trim() ? { reference_number: reference.trim() } : {}),
-            ...(mode === 'CHEQUE' ? { cheque_date: chequeDate } : {}),
-          },
+          payment: paidByAdvance
+            ? { mode: 'CASH', advance_pkr: fromAdvance } // nothing left for the mode to pay
+            : {
+                mode,
+                ...(reference.trim() ? { reference_number: reference.trim() } : {}),
+                ...(mode === 'CHEQUE' ? { cheque_date: chequeDate } : {}),
+                ...(fromAdvance > 0 ? { advance_pkr: fromAdvance } : {}),
+              },
         },
       });
-      toast.success(mode === 'CREDIT' ? 'Dispatched — bill on credit' : `Dispatched and collected ${formatMoney(total)}`);
+      toast.success(
+        paidByAdvance
+          ? 'Dispatched — paid from their advance'
+          : mode === 'CREDIT'
+            ? 'Dispatched — bill on credit'
+            : `Dispatched and collected ${formatMoney(due)}`,
+      );
       // Lists only: refetching this sheet's own preview now would 409 (the truck is dispatched).
       queryClient.invalidateQueries({ queryKey: qk.outbound.lists });
       onOpenChange(false);
       onDone(result, tab);
     } catch (e) {
       tab?.close(); // before the awaited re-preview below
-      if (e instanceof ApiError && e.code === 'DISPATCH_TOTAL_CHANGED') {
-        // The bill moved under us: show the new one and make them review it again.
+      if (e instanceof ApiError && (e.code === 'DISPATCH_TOTAL_CHANGED' || e.code === 'ADVANCE_CHANGED')) {
+        // The bill or the advance moved under us: show the new one and make them review it again.
         await queryClient.invalidateQueries({ queryKey: qk.outbound.preview(outboundId) });
       }
       setRefusedAsk(askForRefusal(e));
@@ -283,7 +300,7 @@ export function CheckoutSheet({
                       {preview.period_start} → {preview.period_end}
                     </span>
                   </span>
-                  <span className="tabular-nums">{formatMoney(preview.storage_line.amount_pkr)}</span>
+                  <span className="shrink-0 tabular-nums">{formatMoney(preview.storage_line.amount_pkr)}</span>
                 </div>
                 {preview.service_lines.map((l) => {
                   const off = skipped.has(l.service_charge_id);
@@ -336,41 +353,54 @@ export function CheckoutSheet({
                 />
               )}
 
-              <div className="space-y-1.5">
-                <Label>Payment</Label>
-                <div className="flex flex-wrap gap-1.5">
-                  {MODES.map((m) => (
-                    <Button
-                      key={m.value}
-                      type="button"
-                      size="sm"
-                      variant={mode === m.value ? 'default' : 'outline'}
-                      disabled={!modeOffered(m.value)}
-                      onClick={() => setMode(m.value)}
-                    >
-                      {m.label}
-                    </Button>
-                  ))}
-                </div>
-                {holdsKeys && !canCollect && (
-                  <p className="text-xs text-muted-foreground">
-                    Taking money needs the payments permission; this one can go on credit.
-                  </p>
-                )}
-                {solo && !creditOffered && (
-                  <p className="text-xs text-muted-foreground">
-                    On credit is not offered for this party (no approval, or this bill would pass its limit).
-                  </p>
-                )}
-              </div>
+              {preview.khata && (
+                <KhataLine
+                  id="checkout-advance"
+                  khata={preview.khata}
+                  total={total}
+                  use={useAdvance}
+                  onUse={setUseAdvance}
+                  canUse={holdsKeys && canCollect && (preview.book_type !== 'KATCHI' || hasMinRole(user?.role, 'OWNER'))}
+                />
+              )}
 
-              {(needsReference || mode === 'CHEQUE') && (
+              {!paidByAdvance && (
+                <div className="space-y-1.5">
+                  <Label>Payment</Label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {MODES.map((m) => (
+                      <Button
+                        key={m.value}
+                        type="button"
+                        size="sm"
+                        variant={mode === m.value ? 'default' : 'outline'}
+                        disabled={!modeOffered(m.value)}
+                        onClick={() => setMode(m.value)}
+                      >
+                        {m.label}
+                      </Button>
+                    ))}
+                  </div>
+                  {holdsKeys && !canCollect && (
+                    <p className="text-xs text-muted-foreground">
+                      Taking money needs the payments permission; this one can go on credit.
+                    </p>
+                  )}
+                  {solo && !creditOffered && (
+                    <p className="text-xs text-muted-foreground">
+                      On credit is not offered for this party (no approval, or this bill would pass its limit).
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {!paidByAdvance && (needsReference || mode === 'CHEQUE') && (
                 <div className="space-y-1.5">
                   <Label htmlFor="checkout-ref">{mode === 'CHEQUE' ? 'Cheque number' : 'Transfer reference'}</Label>
                   <Input id="checkout-ref" value={reference} onChange={(e) => setReference(e.target.value)} />
                 </div>
               )}
-              {mode === 'CHEQUE' && (
+              {!paidByAdvance && mode === 'CHEQUE' && (
                 <div className="space-y-1.5">
                   <Label htmlFor="checkout-cheque-date">Cheque date</Label>
                   <Input
@@ -406,9 +436,11 @@ export function CheckoutSheet({
           <Button onClick={submit} disabled={!preview || blocked || submitting}>
             {submitting
               ? 'Working…'
-              : mode === 'CREDIT'
-                ? `Dispatch on credit ${formatMoney(total)}`
-                : `Dispatch & Collect ${formatMoney(total)}`}
+              : paidByAdvance
+                ? 'Dispatch, paid from advance'
+                : mode === 'CREDIT'
+                  ? `Dispatch on credit ${formatMoney(due)}`
+                  : `Dispatch & Collect ${formatMoney(due)}`}
           </Button>
         </SheetFooter>
       </SheetContent>
