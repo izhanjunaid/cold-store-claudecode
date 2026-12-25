@@ -33,9 +33,20 @@ export const EmailSettingsResponse = EmailSettings.extend({
 });
 export type EmailSettingsResponseType = z.infer<typeof EmailSettingsResponse>;
 
+// The Help assistant (docs/33). The relay token is write-only, like the SMTP password: accepted as
+// AssistantSettingsUpdate.relay_token, stored encrypted under an internal `relay_token_enc` key, and
+// surfaced only as relay_token_set. Off by default: each store's owner switches it on.
+export const AssistantSettings = z.object({ enabled: z.boolean() });
+export type AssistantSettingsType = z.infer<typeof AssistantSettings>;
+export const AssistantSettingsUpdate = AssistantSettings.extend({ relay_token: z.string().min(16).max(200).optional() });
+export type AssistantSettingsUpdateType = z.infer<typeof AssistantSettingsUpdate>;
+export const AssistantSettingsResponse = AssistantSettings.extend({ relay_token_set: z.boolean() });
+export type AssistantSettingsResponseType = z.infer<typeof AssistantSettingsResponse>;
+
 // Email notifications. The daily digest emails the facility admin a summary of
 // overdue receivables, storage-capacity alerts and aging lots, once a day at
 // digest_hour (facility-local, 0–23). Sending requires configured email.
+
 export const NotificationSettings = z.object({
   daily_digest_enabled: z.boolean(),
   digest_hour: z.number().int().min(0).max(23),
@@ -107,6 +118,7 @@ export const FacilitySettings = z.object({
   payroll: PayrollSettings,
   email: EmailSettings,
   notifications: NotificationSettings,
+  assistant: AssistantSettings,
   // Cash handovers (fast-dispatch C1c): the business day from which the cash a collector takes is
   // tracked and handed over; null = not tracked. Flat on purpose: settings merge shallowly.
   cash_tracking_from: z
@@ -199,6 +211,7 @@ export const DEFAULT_FACILITY_SETTINGS: FacilitySettingsType = {
   language: 'en',
   words: {},
   field_rules: {},
+  assistant: { enabled: false },
 };
 
 /** One saved change of one business setting and the day it takes effect (docs/32 section 2.2). */
@@ -221,7 +234,9 @@ export const UpdateFacilityRequest = z.object({
   city: z.string().min(1).max(100).optional(),
   phone: z.string().max(20).nullable().optional(),
   gst_number: z.string().max(50).nullable().optional(),
-  settings: FacilitySettings.partial().extend({ email: EmailSettingsUpdate.optional() }).optional(),
+  settings: FacilitySettings.partial()
+    .extend({ email: EmailSettingsUpdate.optional(), assistant: AssistantSettingsUpdate.optional() })
+    .optional(),
   /** The day the business settings in this save take effect (today when omitted; never a past day). */
   effective_from: z
     .string()
@@ -239,7 +254,7 @@ export const FacilityResponse = z.object({
   city: z.string(),
   phone: z.string().nullable(),
   gst_number: z.string().nullable(),
-  settings: FacilitySettings.extend({ email: EmailSettingsResponse }),
+  settings: FacilitySettings.extend({ email: EmailSettingsResponse, assistant: AssistantSettingsResponse }),
   /** Changes saved for a day still ahead. `settings` above is what is in force now. */
   pending_settings: z.array(SettingVersion).default([]),
 });

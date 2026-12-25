@@ -43,6 +43,9 @@ Each line is the rule; the named rule file has the reasons and the detail. Read 
 - One of everything, never re-derived: account codes only in `SYSTEM_ACCOUNTS`; post only through `JournalEntryService.postInTransaction`, reverse only through `reverseInTransaction`; statements read `modules/accounting/ledger.ts`; receivables post to the party's `control_account_code`.
 - Test cleanup that touches posted financial rows wraps with `withGuardsDisabled`, only in suite setup or teardown (`beforeAll`/`afterAll`), never inside a test.
 
+**Help assistant** (`docs/33`)
+- Anything sent to the relay goes through `createScrubber().scrub` (`apps/api/src/modules/assistant/scrub.ts`); never send store records. The relay (`relay/`) is a separate Cloudflare Worker, outside the pnpm workspace and the images.
+
 **Database, updates and releases** (`.claude/rules/database-release.md`)
 - Real migrations are in `packages/db/prisma/migrations/`. `packages/db/migrations/` is a legacy leftover; add nothing there.
 - **Releases are expand-only**: new columns nullable or defaulted, each `ALTER TYPE … ADD VALUE` alone in its file, constraints `NOT VALID` first, drops wait one release.
@@ -100,6 +103,7 @@ Each line is the rule; the named rule file has the reasons and the detail. Read 
 | `29_domain_brief.md`, `30_questionnaire.md` | How the trade works and the glossary; the questionnaire for owners and munshis (Urdu and English) |
 | `31_module_audit.md` | Audit of every module against the trade (finding IDs used everywhere since), with timings |
 | `32_redesign_plan.md` | The redesign: plan, each stage "as built", owner decisions (§5), progress (§6), **what is left (§7)** |
+| `33_assistant.md` | Help assistant: explain and guide on free models, the scrub, the relay |
 
 ## Domain Terminology
 

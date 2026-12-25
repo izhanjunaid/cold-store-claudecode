@@ -41,3 +41,4 @@ export * from './field-rules';
 export * from './schemas/count-correction';
 export * from './templates';
 export * from './schemas/import';
+export * from './schemas/assistant';

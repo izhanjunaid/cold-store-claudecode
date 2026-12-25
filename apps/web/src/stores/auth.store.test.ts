@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { renderHook } from '@testing-library/react';
+import { setLastApiError, useLastApiError } from '@/lib/last-api-error';
 import { useAuthStore } from './auth.store';
 
 const mockUser = {
@@ -37,6 +39,13 @@ describe('useAuthStore', () => {
     expect(state.isAuthenticated).toBe(false);
     expect(state.user).toBeNull();
     expect(localStorage.getItem('access_token')).toBeNull();
+  });
+
+  it('logout forgets the last refusal: on a shared PC it may spell out a count the gate guard must not see', () => {
+    setLastApiError({ code: 'LOT_BALANCE_INSUFFICIENT', message: 'Lot balance is 45 bags.', at: Date.now() });
+    expect(renderHook(() => useLastApiError()).result.current?.message).toBe('Lot balance is 45 bags.');
+    useAuthStore.getState().logout();
+    expect(renderHook(() => useLastApiError()).result.current).toBeNull();
   });
 
   it('loadFromStorage sets authenticated when token exists', () => {

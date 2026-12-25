@@ -17,8 +17,8 @@ type Db = PrismaClient | Prisma.TransactionClient;
  * dated in June, whenever that paper is made.
  */
 
-/** Keys that are not business rules: mail and notification plumbing, internal state, and the words on screen. They carry no date. */
-export const UNDATED_SETTINGS_KEYS = ['email', 'notifications', 'permissions', 'notifications_state', 'language', 'words'];
+/** Keys that are not business rules: mail and notification plumbing, internal state, the words on screen and the Help switch. They carry no date. */
+export const UNDATED_SETTINGS_KEYS = ['email', 'notifications', 'permissions', 'notifications_state', 'language', 'words', 'assistant'];
 
 /** The baseline row of a setting: the value it had before its first saved change. */
 export const BASELINE_DATE = '1900-01-01';

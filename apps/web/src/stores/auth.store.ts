@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import { clearAssistantConversation } from '@/lib/assistant-storage';
+import { setLastApiError } from '@/lib/last-api-error';
 
 interface User {
   id: string;
@@ -33,6 +35,10 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   logout: () => {
+    // A shared PC: the next person never sees this Help conversation, nor the last refusal, which may
+    // spell out a count the gate guard must not know.
+    clearAssistantConversation();
+    setLastApiError(null);
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
     localStorage.removeItem('facility_id');

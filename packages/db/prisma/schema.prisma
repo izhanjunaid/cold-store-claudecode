@@ -402,6 +402,7 @@ model Facility {
   taxRemittances       TaxRemittance[]
   cashTransfers        CashTransfer[]
   ownerEquityMovements OwnerEquityMovement[]
+  apiErrorDaily        ApiErrorDaily[]
 
   @@map("facilities")
 }
@@ -2049,4 +2050,18 @@ model DeployRun {
   error         String?  @db.Text
 
   @@map("deploy_runs")
+}
+
+/// Daily counts of refused requests while Help is on (docs/33): codes and route patterns only, never data.
+model ApiErrorDaily {
+  facilityId String    @map("facility_id") @db.Uuid
+  day        DateTime  @db.Date
+  route      String    @db.VarChar(200)
+  code       String    @db.VarChar(80)
+  count      Int       @default(0)
+  sentAt     DateTime? @map("sent_at") @db.Timestamptz()
+  facility   Facility  @relation(fields: [facilityId], references: [id])
+
+  @@id([facilityId, day, route, code])
+  @@map("api_error_daily")
 }

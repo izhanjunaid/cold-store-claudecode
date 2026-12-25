@@ -7,6 +7,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { Toaster } from '@/components/ui/sonner';
 import { PageMetaProvider } from '@/components/layout/page-meta';
 import { CommandPaletteProvider } from '@/components/layout/command-palette';
+import { AssistantProvider } from '@/components/assistant/assistant-provider';
 import { ConfirmDialogProvider } from '@/components/form/confirm-dialog';
 import { NumberLocaleProvider } from '@/components/layout/number-locale-provider';
 
@@ -31,7 +32,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
             <PageMetaProvider>
               <ConfirmDialogProvider>
                 <CommandPaletteProvider>
-                  {children}
+                  <AssistantProvider>{children}</AssistantProvider>
                   <Toaster richColors position="top-right" />
                 </CommandPaletteProvider>
               </ConfirmDialogProvider>

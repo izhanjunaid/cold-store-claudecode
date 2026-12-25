@@ -12,6 +12,7 @@ import {
 import { Errors } from '../../common/errors';
 import { PeriodLockService } from '../accounting/period-lock.service';
 import { encryptSecret } from '../../common/crypto';
+import { RELAY_TOKEN_ENC_KEY } from '../assistant/config';
 import { applyDueSettings, BASELINE_DATE, settingsOn, UNDATED_SETTINGS_KEYS } from './settings-store';
 
 // Top-level settings keys that are managed by dedicated endpoints and must never
@@ -114,6 +115,15 @@ function format(row: {
   const passwordSet = Boolean(emailRaw[SMTP_PASSWORD_ENC_KEY]);
   delete emailRaw[SMTP_PASSWORD_ENC_KEY];
   merged['email'] = { ...emailRaw, smtp_password_set: passwordSet };
+
+  // Same for the Help assistant's relay token (docs/33): never returned, only whether one is set.
+  const assistantRaw: Record<string, unknown> = {
+    ...DEFAULT_FACILITY_SETTINGS.assistant,
+    ...((merged['assistant'] as Record<string, unknown> | undefined) ?? {}),
+  };
+  const relayTokenSet = Boolean(assistantRaw[RELAY_TOKEN_ENC_KEY]);
+  delete assistantRaw[RELAY_TOKEN_ENC_KEY];
+  merged['assistant'] = { ...assistantRaw, relay_token_set: relayTokenSet };
 
   return {
     id: row.id,
@@ -263,6 +273,21 @@ export class FacilityService {
         const passwordEnc =
           smtp_password !== undefined ? encryptSecret(smtp_password) : existingEmail?.[SMTP_PASSWORD_ENC_KEY];
         settingsPatch['email'] = passwordEnc ? { ...emailPublic, [SMTP_PASSWORD_ENC_KEY]: passwordEnc } : emailPublic;
+      }
+
+      if (settingsPatch['assistant'] !== undefined) {
+        const { relay_token, ...assistantPublic } = settingsPatch['assistant'] as Record<string, unknown> & {
+          relay_token?: string;
+        };
+        delete assistantPublic[RELAY_TOKEN_ENC_KEY];
+        const existingAssistant =
+          existing.settings && typeof existing.settings === 'object' && !Array.isArray(existing.settings)
+            ? ((existing.settings as Record<string, unknown>)['assistant'] as Record<string, unknown> | undefined)
+            : undefined;
+        // relay_token is write-only: provided → encrypt and replace; omitted → keep existing.
+        const tokenEnc =
+          relay_token !== undefined ? encryptSecret(relay_token) : existingAssistant?.[RELAY_TOKEN_ENC_KEY];
+        settingsPatch['assistant'] = tokenEnc ? { ...assistantPublic, [RELAY_TOKEN_ENC_KEY]: tokenEnc } : assistantPublic;
       }
 
       // Each business setting that changes is saved as a dated version. One dated

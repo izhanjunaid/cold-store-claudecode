@@ -1,5 +1,6 @@
 import { buildApp } from './app';
 import { startNotificationScheduler } from './modules/notifications/scheduler';
+import { startErrorCountSender } from './modules/assistant/error-counts';
 import { closePrintEngine } from './modules/pdf/pdf.service';
 
 async function start() {
@@ -8,8 +9,10 @@ async function start() {
   // Background daily-digest timer (no-op under test/reset envs). Registered
   // before listen(): Fastify forbids adding hooks once the instance is listening.
   const scheduler = startNotificationScheduler(app);
+  const errorCounts = startErrorCountSender(app); // Help insights: finished days to the relay (docs/33)
   app.addHook('onClose', async () => {
     if (scheduler) clearInterval(scheduler);
+    if (errorCounts) clearInterval(errorCounts);
     await closePrintEngine();
   });
 

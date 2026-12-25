@@ -9,6 +9,7 @@ import authPlugin from '../plugins/auth';
 import permissionsPlugin from '../plugins/permissions';
 import mailPlugin from '../plugins/mail';
 import blindRedactionPlugin from '../plugins/blind-redaction';
+import errorCountsPlugin from '../modules/assistant/error-counts';
 import type { MailConfig } from '../modules/mail/mail.service';
 import { authRoutes } from '../modules/auth/auth.controller';
 import { partyRoutes } from '../modules/party/party.controller';
@@ -40,6 +41,7 @@ import { setupRoutes } from '../modules/setup/setup.controller';
 import { permissionsRoutes } from '../modules/permissions/permissions.controller';
 import { auditRoutes } from '../modules/audit/audit.controller';
 import { notificationRoutes } from '../modules/notifications/notifications.controller';
+import { assistantRoutes } from '../modules/assistant/assistant.controller';
 import { systemRoutes } from '../modules/system/system.controller';
 import type { FastifyInstance } from 'fastify';
 
@@ -69,6 +71,7 @@ async function buildTestApp(): Promise<FastifyInstance> {
   await testApp.register(authPlugin);
   await testApp.register(permissionsPlugin);
   await testApp.register(blindRedactionPlugin);
+  await testApp.register(errorCountsPlugin);
   await testApp.register(mailPlugin, {
     transportFactory: (config) => ({
       sendMail: async (opts) => {
@@ -108,6 +111,7 @@ async function buildTestApp(): Promise<FastifyInstance> {
   await testApp.register(permissionsRoutes);
   await testApp.register(auditRoutes);
   await testApp.register(notificationRoutes);
+  await testApp.register(assistantRoutes);
   await testApp.register(systemRoutes);
   return testApp;
 }

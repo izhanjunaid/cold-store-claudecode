@@ -45,9 +45,11 @@ import { setupRoutes } from './modules/setup/setup.controller';
 import { permissionsRoutes } from './modules/permissions/permissions.controller';
 import { auditRoutes } from './modules/audit/audit.controller';
 import { notificationRoutes } from './modules/notifications/notifications.controller';
+import { assistantRoutes } from './modules/assistant/assistant.controller';
 import { systemRoutes } from './modules/system/system.controller';
 import { testRoutes } from './modules/_test/test.controller';
 import blindRedactionPlugin from './plugins/blind-redaction';
+import errorCountsPlugin from './modules/assistant/error-counts';
 
 export async function buildApp() {
   const app = Fastify({
@@ -82,6 +84,7 @@ export async function buildApp() {
   await app.register(permissionsPlugin);
   await app.register(mailPlugin);
   await app.register(blindRedactionPlugin); // the gate guard counts bags blind (common/blind-count.ts)
+  await app.register(errorCountsPlugin); // Help insights: refusals per day, route and code (docs/33)
 
   // OpenAPI / Swagger
   await app.register(swagger, {
@@ -143,6 +146,7 @@ export async function buildApp() {
   await app.register(permissionsRoutes);
   await app.register(auditRoutes);
   await app.register(notificationRoutes);
+  await app.register(assistantRoutes);
   await app.register(systemRoutes);
 
   // E2E-only test routes. Double-guarded: NODE_ENV check AND env var check.
