@@ -185,7 +185,8 @@ describe('an advance used on the bill', () => {
 
   it('an advance used the day after leaves the day it went out on credit as it was', async () => {
     const party = await fx.party('Used Later Party');
-    const receipt = await advance(party, 400, {}, fx.tokens.owner);
+    // One taken by the owner the day before, one by the same manager on the day itself.
+    const [earlier, sameDay] = [await advance(party, 400, {}, fx.tokens.owner), await advance(party, 300)];
     const id = await booked(party, 20);
     const { total_pkr: total } = await preview(id);
     const yesterday = addDays(today, -1);
@@ -195,19 +196,55 @@ describe('an advance used on the bill', () => {
     };
     const before = await creditOn(yesterday);
     expect((await checkout(id, total, { mode: 'CREDIT' })).status).toBe(200);
-    // Make it yesterday's checkout, with the advance already held then.
+    // Make it yesterday's checkout, with both advances held then.
     const bill = (await billOf(id))!;
     const noon = new Date(`${yesterday}T07:00:00.000Z`);
-    await prisma.payment.updateMany({ where: { id: receipt }, data: { createdAt: new Date(noon.getTime() - 86_400_000) } });
+    await prisma.payment.update({ where: { id: earlier }, data: { createdAt: new Date(noon.getTime() - 86_400_000) } });
+    await prisma.payment.update({ where: { id: sameDay }, data: { createdAt: new Date(noon.getTime() - 3_600_000) } });
     await prisma.invoice.update({ where: { id: bill.id }, data: { finalizedAt: noon } });
     expect((await creditOn(yesterday)) - before).toBe(total);
 
-    const later = await fx.call('POST', `/v1/payments/${receipt}/allocate`, fx.tokens.manager, {
-      allocations: [{ invoice_id: bill.id, allocated_amount_pkr: 400 }],
+    for (const [receipt, amount] of [[earlier, 400], [sameDay, 300]] as const) {
+      const later = await fx.call('POST', `/v1/payments/${receipt}/allocate`, fx.tokens.manager, {
+        allocations: [{ invoice_id: bill.id, allocated_amount_pkr: amount }],
+      });
+      expect(later.status, JSON.stringify(later.body)).toBe(200);
+      expect((await creditOn(yesterday)) - before).toBe(total);
+    }
+    expect(await unpaid(id)).toBe(total - 700);
+  });
+
+  it('one advance used at the checkout and again another day: the day counts only its own part', async () => {
+    const party = await fx.party('Used Twice Party');
+    const receipt = await advance(party, 700, {}, fx.tokens.owner);
+    const id = await booked(party, 20);
+    const { total_pkr: total } = await preview(id);
+    const credit = async () => {
+      const rows = (await fx.call('GET', '/v1/dispatch/day', fx.tokens.manager)).body.data.rows;
+      return (rows as { role: string; credit_billed_pkr: number }[]).find((x) => x.role === 'MANAGER')!.credit_billed_pkr;
+    };
+    const before = await credit();
+    expect((await checkout(id, total, { mode: 'CREDIT', advance_pkr: 300 })).status).toBe(200);
+    expect((await credit()) - before).toBe(total - 300);
+
+    // Tomorrow's use of the rest: a posted entry cannot be moved, so it is written with its day.
+    const bill = (await billOf(id))!;
+    const used = await prisma.journalEntry.findFirstOrThrow({ where: { sourceId: receipt, entryType: 'ADVANCE_APPLIED' }, include: { lines: true } });
+    await prisma.paymentAllocation.create({ data: { paymentId: receipt, invoiceId: bill.id, allocatedAmountPkr: 400 } });
+    await prisma.journalEntry.create({
+      data: {
+        facilityId: used.facilityId, entryNumber: `T-${receipt.slice(0, 8)}`, entryDate: used.entryDate, entryType: used.entryType, bookType: used.bookType,
+        sourceTable: used.sourceTable, sourceId: receipt, description: used.description, periodMonth: used.periodMonth, periodYear: used.periodYear,
+        createdBy: used.createdBy, createdAt: new Date(Date.now() + 86_400_000),
+        lines: {
+          create: used.lines.map((l) => ({
+            lineNumber: l.lineNumber, facilityId: used.facilityId, accountCode: l.accountCode, partyId: l.partyId, description: l.description,
+            debitAmount: Number(l.debitAmount) ? 400 : 0, creditAmount: Number(l.creditAmount) ? 400 : 0,
+          })),
+        },
+      },
     });
-    expect(later.status, JSON.stringify(later.body)).toBe(200);
-    expect(await unpaid(id)).toBe(total - 400);
-    expect((await creditOn(yesterday)) - before).toBe(total);
+    expect((await credit()) - before).toBe(total - 300);
   });
 
   it('is not for someone who may not see the khata, on one lot or a whole truck', async () => {
