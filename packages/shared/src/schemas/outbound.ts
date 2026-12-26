@@ -90,6 +90,9 @@ export type OutboundListQueryType = z.infer<typeof OutboundListQuery>;
 export const DispatchPaymentMode = z.enum(['CASH', 'BANK_TRANSFER', 'CHEQUE', 'MOBILE_WALLET', 'CREDIT']);
 export type DispatchPaymentModeType = z.infer<typeof DispatchPaymentMode>;
 
+/** How much of the bill the client's advance pays: that exact amount, or the checkout is refused. The mode pays the rest. */
+const CheckoutAdvance = z.number().positive().optional();
+
 /**
  * POST /v1/outbound-events/:id/dispatch-and-collect — dispatch the weighed withdrawal,
  * finalize its bill and take the money in one transaction. The client sends the total
@@ -107,6 +110,7 @@ export const DispatchAndCollectRequest = z
       mode: DispatchPaymentMode,
       reference_number: z.string().trim().max(100).optional(),
       cheque_date: dateOnly.optional(),
+      advance_pkr: CheckoutAdvance,
     }),
     notes: z.string().optional(),
   })
@@ -218,6 +222,7 @@ export const TruckDispatchRequest = z.object({
           mode: DispatchPaymentMode,
           reference_number: z.string().trim().max(100).optional(),
           cheque_date: dateOnly.optional(),
+          advance_pkr: CheckoutAdvance,
         })
         .refine((p) => p.mode !== 'CHEQUE' || !!p.cheque_date, {
           message: 'A cheque needs its date',

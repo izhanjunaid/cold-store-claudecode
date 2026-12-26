@@ -88,6 +88,45 @@ beforeEach(() => {
 
 afterEach(() => openSpy.mockRestore());
 
+describe('CheckoutSheet — the client’s khata', () => {
+  const withKhata = (khata: Record<string, number>) => {
+    const impl = apiClient.getMockImplementation()!;
+    apiClient.mockImplementation((path: string, opts?: { method?: string }) =>
+      path.endsWith('/checkout-preview') ? Promise.resolve({ ...PREVIEW, khata }) : impl(path, opts),
+    );
+  };
+  const tick = async () => fireEvent.click(await screen.findByRole('checkbox', { name: /Pay from their advance/ }));
+  const sent = () => (posts()[0]![1] as { body: { payment: unknown } }).body.payment;
+
+  it('shows the old balance, and collects only what the advance leaves', async () => {
+    withKhata({ owed_pkr: 12_000, peshgi_pkr: 2_000, advance_pkr: 1_200 });
+    renderSheet();
+    expect(await screen.findByText('Already owed before today’s bill')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Dispatch & Collect .*5,200/ })).toBeEnabled(); // not used unless ticked
+    await tick();
+    fireEvent.click(screen.getByRole('button', { name: /Dispatch & Collect .*4,000/ }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(sent()).toEqual({ mode: 'CASH', advance_pkr: 1_200 });
+  });
+
+  it('an advance that covers the bill asks for no payment, whatever mode was picked before', async () => {
+    withKhata({ owed_pkr: 0, peshgi_pkr: 0, advance_pkr: 9_000 });
+    renderSheet();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cheque' }));
+    await tick();
+    expect(screen.queryByRole('button', { name: 'Cheque' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Dispatch, paid from advance' }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(sent()).toEqual({ mode: 'CASH', advance_pkr: 5_200 });
+  });
+
+  it('shows no khata when the server sends none', async () => {
+    renderSheet();
+    await screen.findByText(/Storage \(Seasonal\)/);
+    expect(screen.queryByText(/Already owed/)).not.toBeInTheDocument();
+  });
+});
+
 describe('CheckoutSheet — the dispatch note tab (docs/28 D8)', () => {
   const base = () => apiClient.getMockImplementation()!;
   const finish = async () => {

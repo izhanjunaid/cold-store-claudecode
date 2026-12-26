@@ -139,6 +139,20 @@ export const Errors = {
       409,
       'expected_total_pkr',
     ),
+  ADVANCE_CHANGED: () =>
+    new AppError(
+      'ADVANCE_CHANGED',
+      'The advance held for this client is no longer enough for the amount shown. Review the bill again.',
+      409,
+      'advance_pkr',
+    ),
+  RENT_BILLS_CHANGED: (expected: number, actual: number) =>
+    new AppError(
+      'RENT_BILLS_CHANGED',
+      `These bills now come to Rs ${actual.toFixed(2)}, not the Rs ${expected.toFixed(2)} shown. Review them again.`,
+      409,
+      'expected_total_pkr',
+    ),
   // Whole-truck checkout (C2).
   TRUCK_NOT_READY: (dispatchNotes: string[]) =>
     new AppError(

@@ -30,7 +30,7 @@ export async function billingFixture(app: FastifyInstance) {
   };
   const parties: string[] = [];
 
-  async function call(method: 'GET' | 'POST' | 'PATCH', url: string, token: string, payload?: unknown) {
+  async function call(method: 'GET' | 'POST' | 'PATCH' | 'PUT', url: string, token: string, payload?: unknown) {
     const res = await app.inject({ method, url, headers: authHeaders(token), payload: payload as never });
     return { status: res.statusCode, body: JSON.parse(res.body || '{}') };
   }

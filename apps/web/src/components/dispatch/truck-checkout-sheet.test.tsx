@@ -90,6 +90,33 @@ beforeEach(() => {
 
 afterEach(() => openSpy.mockRestore());
 
+describe('TruckCheckoutSheet — a party’s advance', () => {
+  it('pays that party’s bills only; the other party pays as before', async () => {
+    preview.groups[0].khata = { owed_pkr: 0, peshgi_pkr: 0, advance_pkr: 5_000 };
+    preview.groups[1].khata = { owed_pkr: 700, peshgi_pkr: 0, advance_pkr: 100 };
+    renderSheet();
+    const [first, second] = await screen.findAllByRole('checkbox', { name: /Pay from their advance/ });
+    fireEvent.click(first!);
+    fireEvent.click(second!);
+    // The button names what is left to collect: 300 less the advance of 100.
+    expect(screen.getByRole('button', { name: /Check out truck .*200/ })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: /Check out truck/ }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect((posts()[0]![1] as { body: { payments: unknown[] } }).body.payments).toEqual([
+      { billing_party_id: 'pa', book_type: 'PACCI', mode: 'CASH', advance_pkr: 1_560 },
+      { billing_party_id: 'pb', book_type: 'PACCI', mode: 'CASH', advance_pkr: 100 },
+    ]);
+  });
+
+  it('says so on the button when advances cover the whole truck', async () => {
+    preview.groups[0].khata = { owed_pkr: 0, peshgi_pkr: 0, advance_pkr: 5_000 };
+    preview.groups[1].khata = { owed_pkr: 0, peshgi_pkr: 0, advance_pkr: 5_000 };
+    renderSheet();
+    for (const box of await screen.findAllByRole('checkbox', { name: /Pay from their advance/ })) fireEvent.click(box);
+    expect(screen.getByRole('button', { name: 'Check out truck, paid from advance' })).toBeEnabled();
+  });
+});
+
 describe('TruckCheckoutSheet — the load slip tab (docs/28 D8)', () => {
   const base = () => apiClient.getMockImplementation()!;
   const checkOut = async () => {

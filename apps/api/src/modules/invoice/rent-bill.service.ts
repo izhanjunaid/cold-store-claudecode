@@ -1,8 +1,10 @@
 import type { Prisma, PrismaClient } from '@coldchain/db';
-import { businessDate, fromIsoDate } from '@coldchain/shared';
+import { businessDate, fromIsoDate, toIsoDate } from '@coldchain/shared';
 import { Errors } from '../../common/errors';
 import { settingsOn } from '../facility/settings-store';
 import { buildRentPeriodBill } from './invoice.builder';
+
+type RentBill = { invoice_id: string; lot_id: string; lot_number: string; total_pkr: number };
 
 /**
  * Rent billed for a period with the goods still in the room (docs/32 section 2.6): the
@@ -17,7 +19,7 @@ export class RentBillService {
     facilityId: string,
     userId: string,
     input: { as_of_date: string; lot_id?: string; party_id?: string },
-  ): Promise<{ as_of_date: string; invoices: { invoice_id: string; lot_id: string; lot_number: string; total_pkr: number }[] }> {
+  ): Promise<{ as_of_date: string; invoices: RentBill[]; drafts: (RentBill & { period_end: string })[] }> {
     if (input.as_of_date > businessDate()) {
       throw Errors.VALIDATION_ERROR('Rent cannot be billed up to a future date', 'as_of_date');
     }
@@ -52,6 +54,28 @@ export class RentBillService {
         invoices.push({ invoice_id: built.id, lot_id: lot.id, lot_number: lot.lotNumber, total_pkr: Number(built.totalPkr) });
       }
     }
-    return { as_of_date: input.as_of_date, invoices };
+    // What there is to review and finalise for this lot or client: today's bills and any left from before.
+    const open =
+      input.lot_id || input.party_id
+        ? await this.prisma.invoice.findMany({
+            where: {
+              facilityId,
+              rentPeriodBill: true,
+              status: 'DRAFT',
+              ...(input.lot_id ? { lotId: input.lot_id } : {}),
+              ...(input.party_id ? { billingPartyId: input.party_id } : {}),
+            },
+            select: { id: true, lotId: true, totalPkr: true, periodEnd: true, lot: { select: { lotNumber: true } } },
+            orderBy: [{ periodEnd: 'asc' }, { createdAt: 'asc' }],
+          })
+        : [];
+    const drafts = open.map((b) => ({
+      invoice_id: b.id,
+      lot_id: b.lotId,
+      lot_number: b.lot.lotNumber,
+      total_pkr: Number(b.totalPkr),
+      period_end: toIsoDate(b.periodEnd),
+    }));
+    return { as_of_date: input.as_of_date, invoices, drafts };
   }
 }

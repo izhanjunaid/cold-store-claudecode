@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   CreateOutboundRequest,
   UpdateOutboundWeightRequest,
@@ -35,6 +35,12 @@ export async function outboundRoutes(app: FastifyInstance) {
     new InvoiceService(app.prisma, new InvoiceRepository(app.prisma), journalEntry),
     new PaymentService(app.prisma, new PaymentRepository(app.prisma), journalEntry),
   );
+  const callerOf = async (request: FastifyRequest) => ({
+    facilityId: request.user!.facilityId,
+    userId: request.user!.userId,
+    role: request.user!.role,
+    permissions: await app.ensurePermissions(request),
+  });
 
   // GET /v1/outbound-events — the dispatch desk's queue. outbound.record (the guard's
   // gate_passes.log is not enough): the rows carry bag counts, which the guard counts blind.
@@ -139,7 +145,7 @@ export async function outboundRoutes(app: FastifyInstance) {
     schema: { params: IdParam },
     handler: async (request, reply) => {
       const { id } = request.params as z.infer<typeof IdParam>;
-      return sendSuccess(reply, await checkout.preview(request.user!.facilityId, id));
+      return sendSuccess(reply, await checkout.preview(await callerOf(request), id));
     },
   });
 
@@ -156,12 +162,7 @@ export async function outboundRoutes(app: FastifyInstance) {
       const { id } = request.params as z.infer<typeof IdParam>;
       const body = request.body as z.infer<typeof DispatchAndCollectRequest>;
       const result = await checkout.dispatchAndCollect(
-        {
-          facilityId: request.user!.facilityId,
-          userId: request.user!.userId,
-          role: request.user!.role,
-          permissions: await app.ensurePermissions(request),
-        },
+        await callerOf(request),
         id,
         body,
       );
@@ -211,12 +212,7 @@ export async function outboundRoutes(app: FastifyInstance) {
       sendSuccess(
         reply,
         await checkout.allow(
-          {
-            facilityId: request.user!.facilityId,
-            userId: request.user!.userId,
-            role: request.user!.role,
-            permissions: await app.ensurePermissions(request),
-          },
+          await callerOf(request),
           request.body as z.infer<typeof AllowRequest>,
         ),
       ),
@@ -229,7 +225,7 @@ export async function outboundRoutes(app: FastifyInstance) {
     schema: { params: IdParam },
     handler: async (request, reply) => {
       const { id } = request.params as z.infer<typeof IdParam>;
-      return sendSuccess(reply, await checkout.truckPreview(request.user!.facilityId, id));
+      return sendSuccess(reply, await checkout.truckPreview(await callerOf(request), id));
     },
   });
 
@@ -241,12 +237,7 @@ export async function outboundRoutes(app: FastifyInstance) {
     handler: async (request, reply) => {
       const { id } = request.params as z.infer<typeof IdParam>;
       const result = await checkout.truckDispatchAndCollect(
-        {
-          facilityId: request.user!.facilityId,
-          userId: request.user!.userId,
-          role: request.user!.role,
-          permissions: await app.ensurePermissions(request),
-        },
+        await callerOf(request),
         id,
         request.body as z.infer<typeof TruckDispatchRequest>,
       );

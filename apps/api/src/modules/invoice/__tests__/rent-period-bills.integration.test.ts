@@ -125,6 +125,63 @@ describe('rent billed for a period', () => {
   });
 });
 
+describe('a client\'s rent bills finalised together', () => {
+  const finalize = (token: string, ids: string[], total: number) =>
+    fx.call('POST', '/v1/billing/rent-bills/finalize', token, { invoice_ids: ids, expected_total_pkr: total });
+  const statuses = async (ids: string[]) =>
+    (await prisma.invoice.findMany({ where: { id: { in: ids } }, select: { status: true } })).map((i) => i.status);
+  type Draft = { invoice_id: string; total_pkr: number };
+
+  it('posts every bill reviewed, bills left from before included, at the total shown', async () => {
+    const party = await fx.party('Finalise All Party');
+    const first = await lot(party, RATE_PLAN_MONTHLY, 3, ago(20));
+    await billRent({ lot_id: first, as_of_date: ago(5) }); // left as a draft: 3 x 100
+    await lot(party, RATE_PLAN_MONTHLY, 7, ago(50));
+    const r = await billRent({ party_id: party, as_of_date: today }); // new: 7 x 2 x 100
+    expect(r.body.data.invoices).toHaveLength(1);
+    const drafts = r.body.data.drafts as Draft[];
+    expect(drafts.map((d) => d.total_pkr)).toEqual([300, 1400]);
+    const ids = drafts.map((d) => d.invoice_id);
+
+    // Only a manager bills.
+    expect((await finalize(fx.tokens.operator, ids, 1700)).status).toBe(403);
+    const done = await finalize(fx.tokens.manager, ids, 1700);
+    expect(done.status, JSON.stringify(done.body)).toBe(200);
+    expect(done.body.data).toEqual({ count: 2, total_pkr: 1700 });
+
+    const bills = await prisma.invoice.findMany({ where: { id: { in: ids } } });
+    expect(bills.every((b) => b.status === 'FINALIZED' && b.invoiceNumber && b.journalEntryId)).toBe(true);
+    const owed = await fx.call('GET', `/v1/parties/${party}/ledger`, fx.tokens.accountant);
+    expect(owed.body.data.closing_balance_pkr).toBe(1700);
+    // Sent twice: the second is told, and nothing posts again.
+    expect((await finalize(fx.tokens.manager, ids, 1700)).status).toBe(409);
+  });
+
+  it('posts none of them when the total moved or one is already final', async () => {
+    const party = await fx.party('Finalise None Party');
+    await lot(party, RATE_PLAN_MONTHLY, 2, ago(20));
+    await lot(party, RATE_PLAN_MONTHLY, 4, ago(20));
+    const ids = ((await billRent({ party_id: party, as_of_date: today })).body.data.drafts as Draft[]).map((d) => d.invoice_id);
+
+    const moved = await finalize(fx.tokens.manager, ids, 599);
+    expect(moved.status).toBe(409);
+    expect(moved.body.error.code).toBe('RENT_BILLS_CHANGED');
+    expect(await statuses(ids)).toEqual(['DRAFT', 'DRAFT']);
+
+    expect((await fx.call('POST', `/v1/invoices/${ids[0]}/finalize`, fx.tokens.manager, {})).status).toBe(200);
+    expect((await finalize(fx.tokens.manager, ids, 600)).status).toBe(409);
+    expect((await statuses(ids)).sort()).toEqual(['DRAFT', 'FINALIZED']);
+  });
+
+  it('refuses a withdrawal bill, which may still be waiting for its loading charge', async () => {
+    const party = await fx.party('Finalise Dispatch Party');
+    const id = await lot(party, RATE_PLAN_MONTHLY, 5, ago(20));
+    const out = await withdraw(id, 5, today);
+    expect((await finalize(fx.tokens.manager, [out.id], out.subTotal)).status).toBe(400);
+    expect(await statuses([out.id])).toEqual(['DRAFT']);
+  });
+});
+
 describe('rent at a change of owner: the store chooses', () => {
   it('SELLER_BILLED (the default): the seller pays up to the day, less what period bills charged', async () => {
     const seller = await fx.party('Seller A');

@@ -36,6 +36,9 @@ interface DraftInvoiceParams {
   createdBy: string;
 }
 
+/** Pricing needs no author: only writing the bill does. */
+type StorageInvoiceParams = Omit<DraftInvoiceParams, 'createdBy'>;
+
 /** What a storage invoice would say, before anything is written. */
 export interface StorageInvoicePricing {
   charge: ReturnType<typeof computeStorageCharge>;
@@ -54,7 +57,7 @@ export interface StorageInvoicePricing {
  */
 export async function priceStorageInvoice(
   tx: Prisma.TransactionClient,
-  params: DraftInvoiceParams,
+  params: StorageInvoiceParams,
 ): Promise<StorageInvoicePricing> {
   // A supplier has no receivable, so a draft billed to one could never be finalized —
   // and a draft nothing can finalize stops its month from closing (docs/25 R-01).
@@ -295,18 +298,13 @@ export async function rentBilledPerUnit(
 }
 
 /**
- * Bill the rent on a lot's units up to `asOf`, with the goods still in the room: the
- * month-end bill of a khata client, the season-end bill, the bill for goods nobody
- * collects. Returns null when nothing more is owed up to that date.
- *
- * The bill is the whole stay's rent per unit up to `asOf`, less what earlier period
- * bills charged. A later withdrawal subtracts the same way, so the parts always add up
- * to what one bill at the end would have been.
+ * A lot's rent up to `asOf` as its period bill would charge it, or null when nothing more is
+ * owed. One function for the bill and for the client's hisab, so the two cannot disagree.
  */
-export async function buildRentPeriodBill(
+async function rentPeriod(
   tx: Prisma.TransactionClient,
-  args: { facilityId: string; lotId: string; asOf: Date; createdBy: string },
-): Promise<BuiltInvoice | null> {
+  args: { facilityId: string; lotId: string; asOf: Date },
+): Promise<{ params: StorageInvoiceParams; pricing: StorageInvoicePricing } | null> {
   const lot = await tx.lot.findFirst({
     where: { id: args.lotId, facilityId: args.facilityId },
     include: { ratePlan: true, ownershipHistory: { select: { eventType: true, effectiveDate: true } } },
@@ -317,7 +315,7 @@ export async function buildRentPeriodBill(
   const periodStart = billingPeriodStart(lot);
   if (args.asOf <= periodStart) return null;
 
-  const params: DraftInvoiceParams = {
+  const params: StorageInvoiceParams = {
     facilityId: args.facilityId,
     lotId: lot.id,
     outboundEventId: null,
@@ -335,11 +333,34 @@ export async function buildRentPeriodBill(
     seasonFeeBilled: lot.seasonFeeBilled,
     alreadyBilledPerUnitPkr: await rentBilledPerUnit(tx, lot, periodStart),
     rentPeriodBill: true,
-    createdBy: args.createdBy,
   };
-  const { charge } = await priceStorageInvoice(tx, params);
-  if (charge.amountPkr <= 0) return null;
-  return createDraftInvoice(tx, params);
+  const pricing = await priceStorageInvoice(tx, params);
+  return pricing.charge.amountPkr > 0 ? { params, pricing } : null;
+}
+
+/** What a period bill for the lot would come to; nothing is written. */
+export async function previewRentPeriodBill(
+  tx: Prisma.TransactionClient,
+  args: { facilityId: string; lotId: string; asOf: Date },
+): Promise<StorageInvoicePricing | null> {
+  return (await rentPeriod(tx, args))?.pricing ?? null;
+}
+
+/**
+ * Bill the rent on a lot's units up to `asOf`, with the goods still in the room: the
+ * month-end bill of a khata client, the season-end bill, the bill for goods nobody
+ * collects. Returns null when nothing more is owed up to that date.
+ *
+ * The bill is the whole stay's rent per unit up to `asOf`, less what earlier period
+ * bills charged. A later withdrawal subtracts the same way, so the parts always add up
+ * to what one bill at the end would have been.
+ */
+export async function buildRentPeriodBill(
+  tx: Prisma.TransactionClient,
+  args: { facilityId: string; lotId: string; asOf: Date; createdBy: string },
+): Promise<BuiltInvoice | null> {
+  const rent = await rentPeriod(tx, args);
+  return rent && createDraftInvoice(tx, { ...rent.params, createdBy: args.createdBy });
 }
 
 /**

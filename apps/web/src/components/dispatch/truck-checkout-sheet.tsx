@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { localIsoDate, MANAGER_ALLOW_TEXT, round2, type ManagerAllowCode, type ManagerAskCode } from '@coldchain/shared';
 import { apiClient, ApiError } from '@/lib/api-client';
 import { can } from '@/lib/permissions';
+import { hasMinRole } from '@/lib/rbac';
 import { qk } from '@/lib/query-keys';
 import { formatDate, formatMoney } from '@/lib/format';
 import { openPdfTab } from '@/lib/open-pdf';
@@ -17,12 +18,14 @@ import { Label } from '@/components/ui/label';
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { MODES, type CheckoutPreview, type Mode } from './checkout-sheet';
 import { CallManager, askForRefusal } from './call-manager';
+import { KhataLine, advanceFor, type Khata } from './khata-line';
 
 interface TruckGroup {
   billing_party: { id: string; name: string };
   book_type: 'PACCI' | 'KATCHI';
   outbound_ids: string[];
   total_pkr: number;
+  khata?: Khata;
   /** For the munshi alone: does the party's standing approval cover all its bills on this truck, or did a manager allow credit? */
   credit_available: boolean;
   /** What a manager allowed on every line of this party and book today (docs/28 O8-O10): a cheque or credit is the group's. */
@@ -46,7 +49,7 @@ export interface TruckResult {
   payments: { id: string; receipt_number: string | null; billing_party_id: string; book_type: string; amount_pkr: number }[];
 }
 
-type Payment = { mode: Mode; reference: string; chequeDate: string };
+type Payment = { mode: Mode; reference: string; chequeDate: string; useAdvance?: boolean };
 const groupKey = (g: { billing_party: { id: string }; book_type: string }) => `${g.billing_party.id}:${g.book_type}`;
 
 /**
@@ -125,7 +128,15 @@ export function TruckCheckoutSheet({
       .map((s) => `${l.dispatch_note_number ?? l.lot_number}: ${s.description}`),
   );
 
+  const groupTotal = (g: TruckGroup) => round2(lines.filter((l) => g.outbound_ids.includes(l.outbound_id)).reduce((s, l) => s + lineTotal(l), 0));
+  // The server takes exactly this much from the party's advance, or refuses the checkout.
+  const fromAdvance = (g: TruckGroup) => advanceFor(g.khata, !!paymentOf(g).useAdvance, groupTotal(g));
+  const paidByAdvance = (g: TruckGroup) => fromAdvance(g) > 0 && fromAdvance(g) === groupTotal(g);
+
+  const due = round2(total - (preview?.groups ?? []).reduce((s, g) => s + fromAdvance(g), 0));
+
   const groupBlocked = (g: TruckGroup) => {
+    if (paidByAdvance(g)) return false;
     const p = paymentOf(g);
     const needsReference = p.mode === 'BANK_TRANSFER' || p.mode === 'MOBILE_WALLET';
     return !modeOffered(g, p.mode) || (p.mode === 'CHEQUE' && !p.chequeDate) || (needsReference && !p.reference.trim());
@@ -172,10 +183,12 @@ export function TruckCheckoutSheet({
           }),
           payments: preview.groups.map((g) => {
             const p = paymentOf(g);
+            const party = { billing_party_id: g.billing_party.id, book_type: g.book_type };
+            if (paidByAdvance(g)) return { ...party, mode: 'CASH', advance_pkr: fromAdvance(g) }; // nothing left for the mode to pay
             return {
-              billing_party_id: g.billing_party.id,
-              book_type: g.book_type,
+              ...party,
               mode: p.mode,
+              ...(fromAdvance(g) > 0 ? { advance_pkr: fromAdvance(g) } : {}),
               ...(p.reference.trim() ? { reference_number: p.reference.trim() } : {}),
               ...(p.mode === 'CHEQUE' ? { cheque_date: p.chequeDate } : {}),
             };
@@ -198,7 +211,7 @@ export function TruckCheckoutSheet({
         onOpenChange(false);
         return;
       }
-      if (e instanceof ApiError && (e.code === 'TRUCK_LOAD_CHANGED' || e.code === 'DISPATCH_TOTAL_CHANGED' || e.code === 'TRUCK_NOT_READY')) {
+      if (e instanceof ApiError && (e.code === 'TRUCK_LOAD_CHANGED' || e.code === 'DISPATCH_TOTAL_CHANGED' || e.code === 'ADVANCE_CHANGED' || e.code === 'TRUCK_NOT_READY')) {
         await queryClient.invalidateQueries({ queryKey: previewKey }); // show the truck as it is now
       }
       setRefusedAsk(askForRefusal(e));
@@ -265,7 +278,7 @@ export function TruckCheckoutSheet({
                           </span>
                         )}
                       </span>
-                      <span className="tabular-nums">{formatMoney(l.storage_line.amount_pkr)}</span>
+                      <span className="shrink-0 pl-3 tabular-nums">{formatMoney(l.storage_line.amount_pkr)}</span>
                     </div>
                     {l.service_lines.map((s) => {
                       const key = `${l.outbound_id}:${s.service_charge_id}`;
@@ -298,28 +311,40 @@ export function TruckCheckoutSheet({
                     </div>
                   </div>
                 ))}
-                <div className="flex flex-wrap gap-1.5">
-                  {MODES.map((m) => (
-                    <Button
-                      key={m.value}
-                      type="button"
-                      size="sm"
-                      variant={p.mode === m.value ? 'default' : 'outline'}
-                      disabled={!modeOffered(g, m.value)}
-                      onClick={() => setPayment(g, { mode: m.value })}
-                    >
-                      {m.label}
-                    </Button>
-                  ))}
-                </div>
-                {(p.mode === 'BANK_TRANSFER' || p.mode === 'MOBILE_WALLET' || p.mode === 'CHEQUE') && (
+                {g.khata && (
+                  <KhataLine
+                    id={`advance-${groupKey(g)}`}
+                    khata={g.khata}
+                    total={groupTotal(g)}
+                    use={!!p.useAdvance}
+                    onUse={(use) => setPayment(g, { useAdvance: use })}
+                    canUse={holdsKeys && canCollect && (g.book_type !== 'KATCHI' || hasMinRole(user?.role, 'OWNER'))}
+                  />
+                )}
+                {!paidByAdvance(g) && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {MODES.map((m) => (
+                      <Button
+                        key={m.value}
+                        type="button"
+                        size="sm"
+                        variant={p.mode === m.value ? 'default' : 'outline'}
+                        disabled={!modeOffered(g, m.value)}
+                        onClick={() => setPayment(g, { mode: m.value })}
+                      >
+                        {m.label}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+                {!paidByAdvance(g) && (p.mode === 'BANK_TRANSFER' || p.mode === 'MOBILE_WALLET' || p.mode === 'CHEQUE') && (
                   <Input
                     aria-label={`${p.mode === 'CHEQUE' ? 'Cheque number' : 'Transfer reference'} — ${g.billing_party.name}`}
                     value={p.reference}
                     onChange={(e) => setPayment(g, { reference: e.target.value })}
                   />
                 )}
-                {p.mode === 'CHEQUE' && (
+                {!paidByAdvance(g) && p.mode === 'CHEQUE' && (
                   <Input
                     type="date"
                     aria-label={`Cheque date — ${g.billing_party.name}`}
@@ -344,7 +369,7 @@ export function TruckCheckoutSheet({
             Cancel
           </Button>
           <Button onClick={submit} disabled={blocked || submitting}>
-            {submitting ? 'Working…' : `Check out truck ${formatMoney(total)}`}
+            {submitting ? 'Working…' : due === 0 && total > 0 ? 'Check out truck, paid from advance' : `Check out truck ${formatMoney(due)}`}
           </Button>
         </SheetFooter>
       </SheetContent>

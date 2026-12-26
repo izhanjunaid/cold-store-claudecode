@@ -10,7 +10,7 @@ import { buildJE19PeshgiRecovered } from '../peshgi/templates/je-19-peshgi-recov
 import { generateReceiptNumber } from './receipt-number';
 import { refreshInvoiceSettlement } from '../invoice/invoice-settlement';
 import { partyStatement } from '../invoice/receivables';
-import { businessDate, receiptAssetAccountForPaymentMethod, toIsoDate, round2 } from '@coldchain/shared';
+import { businessDate, fromIsoDate, receiptAssetAccountForPaymentMethod, sumMoney, toIsoDate, round2 } from '@coldchain/shared';
 import { assertKatchiWriteAllowed } from '../accounting/book-gate';
 import { lockRow } from '../../common/row-lock';
 import { receivableParty, RECEIVABLE_PARTY_SELECT } from '../party/receivable-party';
@@ -337,67 +337,158 @@ export class PaymentService {
         'allocations',
       );
     }
-    return this.prisma.$transaction(async (tx) => {
-      if (!(await lockRow(tx, 'payments', id, facilityId))) throw Errors.PAYMENT_NOT_FOUND();
-      const payment = await tx.payment.findFirstOrThrow({
-        where: { id, facilityId },
-        include: {
-          party: { select: RECEIVABLE_PARTY_SELECT },
-          allocations: { where: { voidedAt: null }, select: { allocatedAmountPkr: true } },
-        },
-      });
-      if (payment.clearanceStatus === 'BOUNCED') throw Errors.PAYMENT_ALREADY_DISHONOURED();
+    return this.prisma.$transaction((tx) => this.allocateInTransaction(tx, facilityId, id, allocations, userId, appliedDateInput));
+  }
 
-      const existingTotal = payment.allocations.reduce((s, a) => s + Number(a.allocatedAmountPkr), 0);
-      const newTotal = allocations.reduce((s, a) => s + a.allocated_amount_pkr, 0);
-      if (existingTotal + newTotal > Number(payment.amountPkr) + 0.001) throw Errors.PAYMENT_OVER_ALLOCATED();
-
-      // An advance is applied on the day it is applied — that is when 2010 becomes AR.
-      const appliedDate = new Date(`${appliedDateInput ?? businessDate()}T00:00:00.000Z`);
-      if (payment.isAdvance && appliedDate < payment.paymentDate) {
-        throw Errors.VALIDATION_ERROR('An advance cannot be applied before it was received', 'applied_date');
-      }
-
-      for (const alloc of allocations) {
-        if (alloc.target !== 'INVOICE') continue;
-        const book = await validateInvoiceAllocation(tx, facilityId, payment.partyId, alloc);
-        if (book !== payment.bookType) {
-          throw Errors.VALIDATION_ERROR(
-            `This receipt is on the ${payment.bookType} book and cannot settle a ${book} invoice`,
-            'allocations',
-          );
-        }
-        await tx.paymentAllocation.create({
-          data: { paymentId: id, invoiceId: alloc.invoice_id, allocatedAmountPkr: alloc.allocated_amount_pkr },
-        });
-        await refreshInvoiceSettlement(tx, alloc.invoice_id);
-
-        if (payment.isAdvance) {
-          const inv = await tx.invoice.findFirstOrThrow({
-            where: { id: alloc.invoice_id },
-            select: { invoiceNumber: true, invoiceDate: true },
-          });
-          if (appliedDate < inv.invoiceDate) {
-            throw Errors.VALIDATION_ERROR('An advance cannot be applied to an invoice before the invoice date', 'applied_date');
-          }
-          await this.journalEntry.postInTransaction(
-            tx,
-            facilityId,
-            userId,
-            buildJE04AdvanceApplied({
-              paymentId: id,
-              appliedTo: `invoice ${inv.invoiceNumber}`,
-              appliedDate,
-              amountPkr: alloc.allocated_amount_pkr,
-              bookType: payment.bookType,
-              party: receivableParty(payment.party),
-            }),
-          );
-        }
-      }
-
-      return formatPayment(await this.refreshStatus(tx, id));
+  /** Allocate inside the caller's transaction (the checkout pays a bill from an advance as it posts it). */
+  private async allocateInTransaction(
+    tx: Prisma.TransactionClient,
+    facilityId: string,
+    id: string,
+    allocations: AllocationInput[],
+    userId: string,
+    appliedDateInput?: string,
+  ) {
+    if (!(await lockRow(tx, 'payments', id, facilityId))) throw Errors.PAYMENT_NOT_FOUND();
+    const payment = await tx.payment.findFirstOrThrow({
+      where: { id, facilityId },
+      include: {
+        party: { select: RECEIVABLE_PARTY_SELECT },
+        allocations: { where: { voidedAt: null }, select: { allocatedAmountPkr: true } },
+      },
     });
+    if (payment.clearanceStatus === 'BOUNCED') throw Errors.PAYMENT_ALREADY_DISHONOURED();
+
+    const existingTotal = payment.allocations.reduce((s, a) => s + Number(a.allocatedAmountPkr), 0);
+    const newTotal = allocations.reduce((s, a) => s + a.allocated_amount_pkr, 0);
+    if (existingTotal + newTotal > Number(payment.amountPkr) + 0.001) throw Errors.PAYMENT_OVER_ALLOCATED();
+
+    // An advance is applied on the day it is applied — that is when 2010 becomes AR.
+    const appliedDate = new Date(`${appliedDateInput ?? businessDate()}T00:00:00.000Z`);
+    if (payment.isAdvance && appliedDate < payment.paymentDate) {
+      throw Errors.VALIDATION_ERROR('An advance cannot be applied before it was received', 'applied_date');
+    }
+
+    for (const alloc of allocations) {
+      if (alloc.target !== 'INVOICE') continue;
+      const book = await validateInvoiceAllocation(tx, facilityId, payment.partyId, alloc);
+      if (book !== payment.bookType) {
+        throw Errors.VALIDATION_ERROR(
+          `This receipt is on the ${payment.bookType} book and cannot settle a ${book} invoice`,
+          'allocations',
+        );
+      }
+      await tx.paymentAllocation.create({
+        data: { paymentId: id, invoiceId: alloc.invoice_id, allocatedAmountPkr: alloc.allocated_amount_pkr },
+      });
+      await refreshInvoiceSettlement(tx, alloc.invoice_id);
+
+      if (payment.isAdvance) {
+        const inv = await tx.invoice.findFirstOrThrow({
+          where: { id: alloc.invoice_id },
+          select: { invoiceNumber: true, invoiceDate: true },
+        });
+        if (appliedDate < inv.invoiceDate) {
+          throw Errors.VALIDATION_ERROR('An advance cannot be applied to an invoice before the invoice date', 'applied_date');
+        }
+        await this.journalEntry.postInTransaction(
+          tx,
+          facilityId,
+          userId,
+          buildJE04AdvanceApplied({
+            paymentId: id,
+            appliedTo: `invoice ${inv.invoiceNumber}`,
+            appliedDate,
+            amountPkr: alloc.allocated_amount_pkr,
+            bookType: payment.bookType,
+            party: receivableParty(payment.party),
+          }),
+        );
+      }
+    }
+
+    return formatPayment(await this.refreshStatus(tx, id));
+  }
+
+  /**
+   * One client's advances on one book that can pay a bill today, oldest first, with what is left of
+   * each. One paid by a cheque that has not cleared is left out: the gate still counts it as owed.
+   * So is what an ordinary receipt left on account: it already came off what the client owes, and may
+   * have paid an opening balance that has no bill.
+   */
+  async openAdvances(db: PrismaClient | Prisma.TransactionClient, facilityId: string, partyId: string, book: BookType) {
+    const advances = await db.payment.findMany({
+      where: {
+        facilityId,
+        partyId,
+        bookType: book,
+        isAdvance: true,
+        clearanceStatus: { in: ['NA', 'CLEARED'] },
+        paymentDate: { lte: fromIsoDate(businessDate()) },
+      },
+      select: { id: true, amountPkr: true, allocations: { where: { voidedAt: null }, select: { allocatedAmountPkr: true } } },
+      orderBy: [{ paymentDate: 'asc' }, { createdAt: 'asc' }],
+    });
+    return advances
+      .map((a) => ({ id: a.id, left: round2(Number(a.amountPkr) - sumMoney(a.allocations.map((x) => Number(x.allocatedAmountPkr)))) }))
+      .filter((a) => a.left > 0.005);
+  }
+
+  /**
+   * Hold the advances a checkout is about to use: for each use, which receipts give how much. Every
+   * receipt is locked, in id order, and read again before it is counted. Call it before anything that
+   * takes a numbering lock: `allocate` locks the receipt first and the numbering after.
+   */
+  async holdAdvances(
+    tx: Prisma.TransactionClient,
+    facilityId: string,
+    role: string,
+    uses: { partyId: string; book: BookType; amountPkr: number }[],
+  ) {
+    for (const u of uses) assertKatchiWriteAllowed(role, u.book);
+    const locked = new Set<string>();
+    for (const u of uses) for (const a of await this.openAdvances(tx, facilityId, u.partyId, u.book)) locked.add(a.id);
+    for (const id of [...locked].sort()) await lockRow(tx, 'payments', id, facilityId);
+
+    const held = [];
+    for (const u of uses) {
+      let need = round2(u.amountPkr);
+      const parts: { paymentId: string; amountPkr: number }[] = [];
+      for (const a of await this.openAdvances(tx, facilityId, u.partyId, u.book)) {
+        const take = round2(Math.min(need, a.left));
+        if (!locked.has(a.id) || take <= 0) continue;
+        parts.push({ paymentId: a.id, amountPkr: take });
+        need = round2(need - take);
+      }
+      if (need > 0) throw Errors.ADVANCE_CHANGED();
+      held.push(parts);
+    }
+    return held;
+  }
+
+  /** Pay bills, in order, from the advances held for them. Returns the bills with what is still due on each. */
+  async applyHeldAdvances(
+    tx: Prisma.TransactionClient,
+    facilityId: string,
+    userId: string,
+    held: { paymentId: string; amountPkr: number }[],
+    bills: { invoiceId: string; due: number }[],
+  ) {
+    const open = bills.map((b) => ({ ...b }));
+    for (const part of held) {
+      let left = part.amountPkr;
+      const allocations: AllocationInput[] = [];
+      for (const b of open) {
+        const pay = round2(Math.min(left, b.due));
+        if (pay <= 0) continue;
+        allocations.push({ target: 'INVOICE', invoice_id: b.invoiceId, allocated_amount_pkr: pay });
+        b.due = round2(b.due - pay);
+        left = round2(left - pay);
+      }
+      if (left > 0) throw Errors.VALIDATION_ERROR('The advance used is more than the bill', 'advance_pkr');
+      await this.allocateInTransaction(tx, facilityId, part.paymentId, allocations, userId);
+    }
+    return open;
   }
 
   /** Re-derive and store a payment's status from its allocations and clearance. */

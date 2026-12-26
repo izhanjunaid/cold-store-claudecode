@@ -24,8 +24,10 @@ import { findActiveApproval, standingCreditCover } from '../credit-approval/cred
 import { openLoads, type OpenLoadLine } from '../gate-pass/open-load';
 import { previewInvoiceFromOutbound } from '../invoice/invoice.builder';
 import { invoiceTotals } from '../invoice/invoice-totals';
+import { arBalances, peshgiOutstanding } from '../invoice/receivables';
 import type { InvoiceService } from '../invoice/invoice.service';
 import type { PaymentService } from '../payment/payment.service';
+import { roleAtLeast } from '../../plugins/auth';
 import { allowedOnEvery, liveAllows, soloAskRefusal } from './allowance';
 import type { OutboundService } from './outbound.service';
 import { isReadyToDispatch } from './reservation';
@@ -309,7 +311,8 @@ export class DispatchCheckoutService {
   }
 
   /** The bill a booked withdrawal will carry, before anything is written. */
-  async preview(facilityId: string, id: string) {
+  async preview(caller: CheckoutCaller, id: string) {
+    const { facilityId } = caller;
     const { bill, lot, outboundDate, allowance } = await this.priceLine(facilityId, id);
     // Whether the munshi may finish this truck alone, as booleans and a reason: never the party's
     // ceiling or exposure. Credit is offered if this bill fits under the approved ceiling, or a manager allowed it.
@@ -321,8 +324,10 @@ export class DispatchCheckoutService {
         (verdict.creditApproved &&
           (await standingCreditCover(this.prisma, facilityId, [{ partyId: lot.billingPartyId, unbilled: bill.total_pkr }])).covered));
     const by = live.size > 0 && allowance.managerAllowedBy ? (await this.namesOf(this.prisma, [allowance.managerAllowedBy])).get(allowance.managerAllowedBy) : undefined;
+    const khata = await this.khataOf(caller, lot.billingPartyId, bill.book_type);
     return {
       ...bill,
+      ...(khata ? { khata } : {}),
       solo: verdict.allowed
         ? {
             allowed: true,
@@ -333,6 +338,22 @@ export class DispatchCheckoutService {
             allowed_at: live.size > 0 && allowance.managerAllowedAt ? allowance.managerAllowedAt.toISOString() : null,
           }
         : { allowed: false, reason: MANAGER_REASON_TEXT[verdict.code], reason_code: verdict.code, credit_available: false },
+    };
+  }
+
+  /**
+   * What the client already owes on the bill's book (the statement's own total: receivables and unpaid
+   * peshgi), and the advance that can pay it today. Only for a caller who may read a khata, never the
+   * munshi; the informal book from MANAGER up, as everywhere.
+   */
+  private async khataOf(caller: CheckoutCaller, partyId: string, book: BookType) {
+    if (!caller.permissions.has('billing.view') || (book === 'KATCHI' && !roleAtLeast(caller.role, 'MANAGER'))) return null;
+    const args = { facilityId: caller.facilityId, book, partyId };
+    const peshgi = await peshgiOutstanding(this.prisma, args);
+    return {
+      owed_pkr: round2(((await arBalances(this.prisma, args)).get(partyId) ?? 0) + peshgi),
+      peshgi_pkr: peshgi,
+      advance_pkr: sumMoney((await this.payments.openAdvances(this.prisma, caller.facilityId, partyId, book)).map((a) => a.left)),
     };
   }
 
@@ -435,7 +456,8 @@ export class DispatchCheckoutService {
   }
 
   /** A whole truck's review: each line's bill, the payment groups, and whether the munshi may finish it. */
-  async truckPreview(facilityId: string, passId: string) {
+  async truckPreview(caller: CheckoutCaller, passId: string) {
+    const { facilityId } = caller;
     const { pass, lines } = await this.truckLoad(this.prisma, facilityId, passId);
     const priced = [];
     for (const l of lines.filter((x) => isReadyToDispatch(x.status))) priced.push(await this.priceLine(facilityId, l.id));
@@ -476,8 +498,10 @@ export class DispatchCheckoutService {
         (allows.has('CREDIT') ||
           (approved.has(g.billing_party.id) &&
             (await standingCreditCover(this.prisma, facilityId, [{ partyId: g.billing_party.id, unbilled: g.total_pkr }])).covered));
+      const khata = await this.khataOf(caller, g.billing_party.id, g.book_type);
       groups.push({
         ...g,
+        ...(khata ? { khata } : {}),
         credit_available: creditAvailable,
         allows: [...allows],
         allowed_by_name: allows.size > 0 ? (g.outbound_ids.map(nameOf).find((n) => n != null) ?? null) : null,
@@ -540,7 +564,9 @@ export class DispatchCheckoutService {
   /** The truck's version of authorize(): the manager keys, or the solo door for every line and every payment. */
   private async authorizeTruck(caller: CheckoutCaller, lines: OpenLoadLine[], body: TruckDispatchRequestType) {
     const need = ['outbound.finalize', 'invoices.manage'];
-    if (body.payments.some((p) => p.mode !== 'CREDIT')) need.push('payments.record');
+    const usesAdvance = body.payments.some((p) => p.advance_pkr);
+    if (usesAdvance || body.payments.some((p) => p.mode !== 'CREDIT')) need.push('payments.record');
+    if (usesAdvance) need.push('billing.view'); // the preview shows the advance only with it
     const missing = need.find((key) => !caller.permissions.has(key));
     if (!missing) return false;
 
@@ -548,6 +574,8 @@ export class DispatchCheckoutService {
       if (caller.permissions.has('outbound.finalize')) throw Errors.FORBIDDEN(`Missing permission: ${missing}`);
       throw Errors.DISPATCH_NEEDS_MANAGER(code, reason);
     };
+    // Never through the solo door: "cash in full" would then be a bill with no cash taken.
+    if (usesAdvance) return refuse('PAYMENT_MODE');
     const approved = new Set<string>();
     // Every line that will go out, weighed or not: a booked line meets the solo rules too (docs/27).
     for (const l of lines.filter((x) => isReadyToDispatch(x.status))) {
@@ -627,6 +655,13 @@ export class DispatchCheckoutService {
     await this.lockLoad(tx, facilityId, body.lines.map((l) => l.outbound_id));
     const loaded = (await this.truckLoad(tx, facilityId, passId)).lines;
     checkTruckRequest(loaded, body);
+    const advanceUses = body.payments.filter((p) => p.advance_pkr);
+    const held = await this.payments.holdAdvances(
+      tx,
+      facilityId,
+      role,
+      advanceUses.map((p) => ({ partyId: p.billing_party_id, book: p.book_type, amountPkr: p.advance_pkr! })),
+    );
 
     // The munshi's asks, again, now every row is locked: a manager may have taken an allowance back, or the day may
     // have turned, since the pre-check (docs/28 O10). Credit a manager allowed is theirs to let go: no ceiling, and they
@@ -685,9 +720,17 @@ export class DispatchCheckoutService {
 
     const payments = [];
     for (const p of body.payments) {
+      const bills = await this.payments.applyHeldAdvances(
+        tx,
+        facilityId,
+        userId,
+        held[advanceUses.indexOf(p)] ?? [],
+        done
+          .filter((d) => d.billingPartyId === p.billing_party_id && d.bookType === p.book_type)
+          .map((d) => ({ invoiceId: d.invoiceId, due: d.total })),
+      );
       if (p.mode === 'CREDIT') continue;
-      const bills = done.filter((d) => d.billingPartyId === p.billing_party_id && d.bookType === p.book_type);
-      const amount = sumMoney(bills.map((b) => b.total));
+      const amount = sumMoney(bills.map((b) => b.due));
       if (amount <= 0.005) continue;
       const recorded = await this.payments.recordInTransaction(tx, {
         facilityId,
@@ -699,7 +742,9 @@ export class DispatchCheckoutService {
         paymentMethod: p.mode,
         referenceNumber: p.reference_number,
         chequeDate: p.cheque_date,
-        allocations: bills.map((b) => ({ target: 'INVOICE' as const, invoice_id: b.invoiceId, allocated_amount_pkr: b.total })),
+        allocations: bills
+          .filter((b) => b.due > 0)
+          .map((b) => ({ target: 'INVOICE' as const, invoice_id: b.invoiceId, allocated_amount_pkr: b.due })),
       });
       payments.push({
         id: recorded.id,
@@ -743,7 +788,8 @@ export class DispatchCheckoutService {
    */
   private async authorize(caller: CheckoutCaller, id: string, body: DispatchAndCollectRequestType): Promise<boolean> {
     const need = ['outbound.finalize', 'invoices.manage'];
-    if (body.payment.mode !== 'CREDIT') need.push('payments.record');
+    if (body.payment.advance_pkr || body.payment.mode !== 'CREDIT') need.push('payments.record');
+    if (body.payment.advance_pkr) need.push('billing.view'); // the preview shows the advance only with it
     const missing = need.find((key) => !caller.permissions.has(key));
     if (!missing) return false;
 
@@ -753,6 +799,8 @@ export class DispatchCheckoutService {
       if (caller.permissions.has('outbound.finalize')) throw Errors.FORBIDDEN(`Missing permission: ${missing}`);
       throw Errors.DISPATCH_NEEDS_MANAGER(code);
     };
+    // Never through the solo door: "cash in full" would then be a bill with no cash taken.
+    if (body.payment.advance_pkr) return refuse('PAYMENT_MODE');
 
     const ob = await this.prisma.outboundEvent.findFirst({
       where: { id, facilityId: caller.facilityId },
@@ -806,6 +854,14 @@ export class DispatchCheckoutService {
 
     const locked = (await this.lockLoad(tx, facilityId, [id])).get(id);
     if (!locked) throw Errors.OUTBOUND_NOT_FOUND();
+    // Before the advance is looked at: sent twice, the second would find it used up and say "not enough".
+    if (locked.status === 'DISPATCHED') throw Errors.OUTBOUND_ALREADY_FINALIZED();
+    if (locked.status === 'CANCELLED') throw Errors.OUTBOUND_CANCELLED();
+    const [held = []] = body.payment.advance_pkr
+      ? await this.payments.holdAdvances(tx, facilityId, role, [
+          { partyId: locked.billingPartyId, book: locked.bookType, amountPkr: body.payment.advance_pkr },
+        ])
+      : [];
     // Two solo credit dispatches for one party must not both pass the ceiling: take the party's
     // credit lock now (after the outbound/lot locks, the order everything else uses) so the second
     // one sees the first one's bill in the ledger. (The document-number locks taken further down
@@ -846,19 +902,21 @@ export class DispatchCheckoutService {
       if (!cover.covered) throw Errors.DISPATCH_NEEDS_MANAGER('OVER_CREDIT_CEILING');
     }
 
+    const [bill] = await this.payments.applyHeldAdvances(tx, facilityId, userId, held, [{ invoiceId: done.invoiceId, due: done.total }]);
+    const due = bill!.due;
     let payment: { id: string; receipt_number: string | null } | null = null;
-    if (body.payment.mode !== 'CREDIT' && done.total > 0.005) {
+    if (body.payment.mode !== 'CREDIT' && due > 0.005) {
       const recorded = await this.payments.recordInTransaction(tx, {
         facilityId,
         createdBy: userId,
         role,
         partyId: done.billingPartyId,
         paymentDate: businessDate(),
-        amountPkr: done.total,
+        amountPkr: due,
         paymentMethod: body.payment.mode,
         referenceNumber: body.payment.reference_number,
         chequeDate: body.payment.cheque_date,
-        allocations: [{ target: 'INVOICE', invoice_id: done.invoiceId, allocated_amount_pkr: done.total }],
+        allocations: [{ target: 'INVOICE', invoice_id: done.invoiceId, allocated_amount_pkr: due }],
       });
       payment = { id: recorded.id, receipt_number: recorded.receipt_number ?? null };
     }
@@ -876,19 +934,19 @@ export class DispatchCheckoutService {
     tx: Prisma.TransactionClient,
     facilityId: string,
     outboundIds: string[],
-  ): Promise<Map<string, { lotId: string; billingPartyId: string; bookType: BookType }>> {
+  ): Promise<Map<string, { lotId: string; status: string; billingPartyId: string; bookType: BookType }>> {
     for (const id of [...outboundIds].sort()) {
       if (!(await lockRow(tx, 'outbound_events', id, facilityId))) throw Errors.OUTBOUND_NOT_FOUND();
     }
     const rows = await tx.outboundEvent.findMany({
       where: { facilityId, id: { in: outboundIds } },
-      select: { id: true, lotId: true, lot: { select: { billingPartyId: true, bookType: true } } },
+      select: { id: true, lotId: true, status: true, lot: { select: { billingPartyId: true, bookType: true } } },
     });
     for (const lotId of [...new Set(rows.map((r) => r.lotId))].sort()) {
       if (!(await lockRow(tx, 'lots', lotId, facilityId))) throw Errors.LOT_NOT_FOUND();
     }
     return new Map(
-      rows.map((r) => [r.id, { lotId: r.lotId, billingPartyId: r.lot.billingPartyId, bookType: r.lot.bookType }]),
+      rows.map((r) => [r.id, { lotId: r.lotId, status: r.status, billingPartyId: r.lot.billingPartyId, bookType: r.lot.bookType }]),
     );
   }
 
@@ -1022,8 +1080,8 @@ function truckLine(l: OpenLoadLine) {
 }
 
 /** A truck's bills by who pays and on which book: one payment row, and one receipt, per group. */
-function groupBills(bills: { outbound_id: string; billing_party: { id: string; name: string }; book_type: string; total_pkr: number }[]) {
-  const groups = new Map<string, { billing_party: { id: string; name: string }; book_type: string; outbound_ids: string[]; total_pkr: number }>();
+function groupBills(bills: { outbound_id: string; billing_party: { id: string; name: string }; book_type: BookType; total_pkr: number }[]) {
+  const groups = new Map<string, { billing_party: { id: string; name: string }; book_type: BookType; outbound_ids: string[]; total_pkr: number }>();
   for (const b of bills) {
     const key = `${b.billing_party.id}:${b.book_type}`;
     const g = groups.get(key) ?? { billing_party: b.billing_party, book_type: b.book_type, outbound_ids: [], total_pkr: 0 };

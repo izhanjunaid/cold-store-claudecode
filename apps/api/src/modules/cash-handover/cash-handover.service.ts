@@ -116,10 +116,11 @@ export class CashHandoverService {
         },
         select: {
           finalizedBy: true,
+          invoiceNumber: true,
           totalPkr: true,
           allocations: {
             where: { voidedAt: null, payment: { clearanceStatus: { not: 'BOUNCED' } } },
-            select: { allocatedAmountPkr: true, payment: { select: { createdBy: true, createdAt: true } } },
+            select: { allocatedAmountPkr: true, paymentId: true, payment: { select: { createdBy: true, createdAt: true, isAdvance: true } } },
           },
         },
       }),
@@ -170,12 +171,24 @@ export class CashHandoverService {
         r.cheques_pkr += net;
       } else r.other_collected_pkr += net;
     }
+    // An allocation has no date of its own; the entry each use of an advance posts (JE-04) has. So an advance is
+    // read from its entries, or one used next week would change what went out on credit today.
+    const advanceIds = invoices.flatMap((i) => i.allocations.filter((a) => a.payment.isAdvance).map((a) => a.paymentId));
+    const applied = advanceIds.length
+      ? await this.prisma.journalEntry.findMany({
+          where: { facilityId, entryType: 'ADVANCE_APPLIED', sourceTable: 'payments', sourceId: { in: advanceIds }, reversedById: null, createdAt: { gte: from, lt: to } },
+          select: { description: true, lines: { select: { debitAmount: true } } },
+        })
+      : [];
     for (const inv of invoices) {
-      // Credit billed: what the collector's own receipts of the day did not cover.
-      const paid = inv.allocations
-        .filter((a) => a.payment.createdBy === inv.finalizedBy && a.payment.createdAt >= from && a.payment.createdAt < to)
+      // Credit billed: what neither the collector's own receipts of the day nor an advance used that day covered.
+      const received = inv.allocations
+        .filter(({ payment: p }) => !p.isAdvance && p.createdBy === inv.finalizedBy && p.createdAt >= from && p.createdAt < to)
         .reduce((s, a) => s + Number(a.allocatedAmountPkr), 0);
-      row(inv.finalizedBy!).credit_billed_pkr += Math.max(0, Number(inv.totalPkr) - paid);
+      const fromAdvance = applied
+        .filter((e) => e.description.startsWith(`Advance applied to invoice ${inv.invoiceNumber} `))
+        .reduce((s, e) => s + e.lines.reduce((d, l) => d + Number(l.debitAmount), 0), 0);
+      row(inv.finalizedBy!).credit_billed_pkr += Math.max(0, Number(inv.totalPkr) - received - fromAdvance);
     }
 
     if (from0) {

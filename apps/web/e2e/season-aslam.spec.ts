@@ -508,18 +508,12 @@ test.describe('Muhammad Aslam — full potato season', () => {
       if (process.env['E2E_SKIP_PDF']) return; // Puppeteer unavailable in this env
       const today = todayISO();
       const url =
-        `${API_URL}/v1/reports/party-statement` +
-        `?party_id=${partyId}&start_date=${isoDaysAgo(180)}&end_date=${today}&format=pdf`;
-      const res = await request.get(url, { headers: opHeaders });
-      if (res.ok() && (res.headers()['content-type'] ?? '').match(/pdf/i)) {
-        fs.writeFileSync(
-          path.join(ARTIFACT_DIR, '09-party-statement.pdf'),
-          await res.body(),
-        );
-      } else {
-        // If the report endpoint shape differs, that's fine — log and move on.
-        console.warn(`party-statement PDF skipped (status ${res.status()})`);
-      }
+        `${API_URL}/v1/reports/party-statement/${partyId}` +
+        `?date_from=${isoDaysAgo(180)}&date_to=${today}&format=pdf`;
+      const res = await request.get(url, { headers: mgrHeaders });
+      expect(res.ok(), `party statement PDF: ${res.status()}`).toBeTruthy();
+      expect(res.headers()['content-type']).toContain('application/pdf');
+      fs.writeFileSync(path.join(ARTIFACT_DIR, '09-party-statement.pdf'), await res.body());
     });
   });
 });

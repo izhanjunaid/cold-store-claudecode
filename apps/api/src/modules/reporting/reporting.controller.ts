@@ -11,6 +11,7 @@ import {
   SeasonalSummaryReportQuery,
   OwnershipTransfersReportQuery,
   PartyStatementQuery,
+  businessDate,
 } from '@coldchain/shared';
 import { sendSuccess } from '../../common/response';
 import { resolveBookTypeForRead } from '../accounting/book-gate';
@@ -33,6 +34,8 @@ import { getWeightVariance } from './reports/weight-variance';
 import { getSeasonalSummary } from './reports/seasonal-summary';
 import { getOwnershipTransfers } from './reports/ownership-transfers';
 import { getPartyStatement } from './reports/party-statement';
+import { hisabToday } from '../invoice/hisab';
+import { isBlindRole } from '../../common/blind-count';
 
 const PartyIdParam = z.object({ partyId: z.string().uuid() });
 
@@ -229,9 +232,20 @@ export async function reportingRoutes(app: FastifyInstance) {
           book_type: query.book_type,
         },
       );
+      // "What do I pay to be clear today?" belongs on a statement that runs to today. Never for the
+      // gate guard: it counts the goods, and a PDF does not pass the blind-count hook.
+      const hisab =
+        (!query.date_to || query.date_to >= businessDate()) && !isBlindRole(request.user!.role)
+          ? await hisabToday(app.prisma, {
+              facilityId: request.user!.facilityId,
+              partyId,
+              book: query.book_type,
+              totalOwed: ledger.total_owed_pkr,
+            })
+          : null;
 
       if (query.format !== 'pdf') {
-        return sendSuccess(reply, ledger);
+        return sendSuccess(reply, { ...ledger, hisab });
       }
 
       const facility = await app.prisma.facility.findFirst({
@@ -263,6 +277,9 @@ export async function reportingRoutes(app: FastifyInstance) {
         totalDebitPkr: ledger.total_debit_pkr,
         totalCreditPkr: ledger.total_credit_pkr,
         closingBalancePkr: ledger.closing_balance_pkr,
+        peshgiOutstandingPkr: ledger.peshgi_outstanding_pkr,
+        totalOwedPkr: ledger.total_owed_pkr,
+        hisab,
         entries: ledger.entries.map((e) => ({
           date: e.date,
           type: e.type,
