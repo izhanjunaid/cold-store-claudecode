@@ -183,6 +183,57 @@ describe('an advance used on the bill', () => {
     expect([after.credit - before.credit, after.cash - before.cash]).toEqual([0, total - 400]);
   });
 
+  it('an advance used the day after leaves the day it went out on credit as it was', async () => {
+    const party = await fx.party('Used Later Party');
+    const receipt = await advance(party, 400, {}, fx.tokens.owner);
+    const id = await booked(party, 20);
+    const { total_pkr: total } = await preview(id);
+    const yesterday = addDays(today, -1);
+    const creditOn = async (date: string) => {
+      const rows = (await fx.call('GET', `/v1/dispatch/day?date=${date}`, fx.tokens.manager)).body.data.rows;
+      return (rows as { role: string; credit_billed_pkr: number }[]).find((x) => x.role === 'MANAGER')!.credit_billed_pkr;
+    };
+    const before = await creditOn(yesterday);
+    expect((await checkout(id, total, { mode: 'CREDIT' })).status).toBe(200);
+    // Make it yesterday's checkout, with the advance already held then.
+    const bill = (await billOf(id))!;
+    const noon = new Date(`${yesterday}T07:00:00.000Z`);
+    await prisma.payment.updateMany({ where: { id: receipt }, data: { createdAt: new Date(noon.getTime() - 86_400_000) } });
+    await prisma.invoice.update({ where: { id: bill.id }, data: { finalizedAt: noon } });
+    expect((await creditOn(yesterday)) - before).toBe(total);
+
+    const later = await fx.call('POST', `/v1/payments/${receipt}/allocate`, fx.tokens.manager, {
+      allocations: [{ invoice_id: bill.id, allocated_amount_pkr: 400 }],
+    });
+    expect(later.status, JSON.stringify(later.body)).toBe(200);
+    expect(await unpaid(id)).toBe(total - 400);
+    expect((await creditOn(yesterday)) - before).toBe(total);
+  });
+
+  it('is not for someone who may not see the khata, on one lot or a whole truck', async () => {
+    const party = await fx.party('No Khata Party');
+    await advance(party, 50_000);
+    const plate = 'ADV-7002';
+    const pass = await arrive(plate);
+    const id = await booked(party, 20, { plate });
+    const { total_pkr: total } = await preview(id);
+    const set = await fx.call('PUT', '/v1/permissions', fx.tokens.owner, { overrides: { MANAGER: { grant: [], revoke: ['billing.view'] } } });
+    expect(set.status, JSON.stringify(set.body)).toBe(200);
+    try {
+      expect(await preview(id)).not.toHaveProperty('khata');
+      const one = await checkout(id, total, { mode: 'CASH', advance_pkr: total });
+      expect([one.status, one.body.error?.message]).toEqual([403, 'Missing permission: billing.view']);
+      const truck = await fx.call('POST', `/v1/dispatch/trucks/${pass}/dispatch-and-collect`, fx.tokens.manager, {
+        lines: [{ outbound_id: id, expected_total_pkr: total }],
+        payments: [{ billing_party_id: party, book_type: 'PACCI', mode: 'CASH', advance_pkr: total }],
+      });
+      expect([truck.status, truck.body.error?.message]).toEqual([403, 'Missing permission: billing.view']);
+      await expectUntouched(id);
+    } finally {
+      await fx.call('POST', '/v1/permissions/reset', fx.tokens.owner);
+    }
+  });
+
   it('refuses more than the bill, or more than is held, and writes nothing', async () => {
     const party = await fx.party('Too Much Advance Party');
     await advance(party, 600);

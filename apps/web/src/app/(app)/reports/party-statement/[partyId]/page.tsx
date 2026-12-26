@@ -73,6 +73,7 @@ function HisabToday({ hisab, owed }: { hisab: PartyHisabType; owed: number }) {
         </table>
       )}
       {line('Owed on the statement', owed)}
+      {hisab.later_dated_pkr !== 0 && line('Bills and receipts dated later', hisab.later_dated_pkr)}
       {hisab.unbilled_rent_pkr !== 0 && line('Rent to today, not billed yet', hisab.unbilled_rent_pkr)}
       {hisab.draft_bills_pkr !== 0 && line('Bills not finalised', hisab.draft_bills_pkr)}
       {hisab.advance_held_pkr !== 0 && line('Less advance held', -hisab.advance_held_pkr)}

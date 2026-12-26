@@ -167,6 +167,8 @@ export const PartyHisab = z.object({
       rent_pkr: z.number(),
     }),
   ),
+  /** Posted but dated after the statement ends: a truck booked ahead, a post-dated receipt. */
+  later_dated_pkr: z.number(),
   unbilled_rent_pkr: z.number(),
   draft_bills_pkr: z.number(),
   advance_held_pkr: z.number(),

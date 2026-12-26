@@ -104,7 +104,7 @@ describe('Party statement — hisab today', () => {
           lot_id: 'lot-1', lot_number: 'LOT-77', marka: 'HA', owner_party_name: 'Farmer One',
           commodity_name: 'POTATO', bags: 340, since: '2026-11-01', rent_pkr: 27200,
         }],
-        unbilled_rent_pkr: 27200, draft_bills_pkr: 0, advance_held_pkr: 5000, settle_today_pkr: 34200,
+        later_dated_pkr: 0, unbilled_rent_pkr: 27200, draft_bills_pkr: 0, advance_held_pkr: 5000, settle_today_pkr: 34200,
       },
     });
     renderPage();
@@ -116,16 +116,18 @@ describe('Party statement — hisab today', () => {
     expect(hisab).toHaveTextContent(/To settle today\D*34,200/);
     // Nothing waiting to be finalised, so no line for it.
     expect(hisab).not.toHaveTextContent('Bills not finalised');
+    expect(hisab).not.toHaveTextContent('dated later');
   });
 
   it('says "In credit" when the store holds more than the client owes', async () => {
     apiClient.mockResolvedValue({
       ...LEDGER,
-      hisab: { as_of: '2026-12-24', goods: [], unbilled_rent_pkr: 0, draft_bills_pkr: 0, advance_held_pkr: 20000, settle_today_pkr: -8000 },
+      hisab: { as_of: '2026-12-24', goods: [], later_dated_pkr: 12000, unbilled_rent_pkr: 0, draft_bills_pkr: 0, advance_held_pkr: 20000, settle_today_pkr: -8000 },
     });
     renderPage();
     const hisab = await screen.findByRole('region', { name: 'Hisab today' });
     expect(hisab).toHaveTextContent(/In credit todayRs\s?8,000/);
+    expect(hisab).toHaveTextContent(/Bills and receipts dated later\D*12,000/);
     expect(hisab).not.toHaveTextContent('To settle today');
   });
 

@@ -251,6 +251,12 @@
         <td colspan="5">Owed on the statement / کھاتے کا بقایا</td>
         <td class="num">{{money totalOwedPkr}}</td>
       </tr>
+      {{#if hisab.later_dated_pkr}}
+      <tr>
+        <td colspan="5">Bills and receipts dated later / بعد کی تاریخ کے بل اور رسیدیں</td>
+        <td class="num">{{money hisab.later_dated_pkr}}</td>
+      </tr>
+      {{/if}}
       {{#if hisab.unbilled_rent_pkr}}
       <tr>
         <td colspan="5">Rent to today, not billed yet / آج تک کا کرایہ</td>

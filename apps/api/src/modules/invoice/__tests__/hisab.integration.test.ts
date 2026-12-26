@@ -80,6 +80,27 @@ describe('hisab today on the party statement', () => {
     expect(final.hisab).toMatchObject({ unbilled_rent_pkr: 0, draft_bills_pkr: 0, settle_today_pkr: 2000 });
   });
 
+  it('a truck booked ahead and paid today is clear, whatever date the statement ends on', async () => {
+    const partyId = await fx.party('Hisab Booked Ahead');
+    const goods = await lot(partyId, 10, ago(5));
+    const ob = await fx.call('POST', '/v1/outbound-events', fx.tokens.manager, {
+      lot_id: goods.id, withdrawal_type: 'FULL', quantity_withdrawn_bags: 10, outbound_date: addDays(today, 1),
+    });
+    expect(ob.status, JSON.stringify(ob.body)).toBe(201);
+    const url = `/v1/outbound-events/${ob.body.data.id}`;
+    const total = (await fx.call('GET', `${url}/checkout-preview`, fx.tokens.manager)).body.data.total_pkr;
+    const paid = await fx.call('POST', `${url}/dispatch-and-collect`, fx.tokens.manager, { expected_total_pkr: total, payment: { mode: 'CASH' } });
+    expect(paid.status, JSON.stringify(paid.body)).toBe(200);
+
+    // The bill carries tomorrow's date and the cash today's: a statement to today shows only the cash.
+    const toToday = await statement(partyId, `?date_to=${today}`);
+    expect(toToday.total_owed_pkr).toBe(-total);
+    expect(toToday.hisab).toMatchObject({ later_dated_pkr: total, settle_today_pkr: 0 });
+    const all = await statement(partyId);
+    expect(all.total_owed_pkr).toBe(0);
+    expect(all.hisab).toMatchObject({ later_dated_pkr: 0, settle_today_pkr: 0 });
+  });
+
   it('is left off a statement that ends before today', async () => {
     const partyId = await fx.party('Hisab Past');
     await lot(partyId, 5, ago(10));

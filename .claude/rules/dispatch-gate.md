@@ -38,7 +38,8 @@ Design and owner decisions: `docs/26_fast_dispatch.md`, `docs/27_weight_optional
 ## An advance at the checkout
 
 - Both checkouts can pay a bill from the client's advance (`payment.advance_pkr`): `PaymentService.holdAdvances()` locks the receipts in id order straight after `lockLoad` and before any line is dispatched, because `allocate` locks a receipt first and takes the numbering lock after. `applyHeldAdvances()` then posts JE-04 per bill, and the chosen mode pays the rest.
-- What may be used is `openAdvances()`: true advances only, none paid by a cheque that has not cleared (the gate still counts that as owed). The solo door never uses one: "cash in full" would be a bill with no cash taken.
+- What may be used is `openAdvances()`: true advances only, none paid by a cheque that has not cleared (the gate still counts that as owed). The solo door never uses one: "cash in full" would be a bill with no cash taken. Using one needs `billing.view` as well as `payments.record`, the key that shows it.
+- An allocation has no date: the day an advance was used is the date of its JE-04, which is what the day card reads. The hisab counts everything posted **whatever its date**: a truck booked ahead and paid today has its bill dated tomorrow, and a balance cut off at today would read as credit.
 
 ## The guard counts blind
 

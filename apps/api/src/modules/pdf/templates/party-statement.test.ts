@@ -32,7 +32,7 @@ describe('the printed party statement', () => {
           lot_id: '00000000-0000-0000-0000-0000000000aa', lot_number: 'LOT-77', marka: 'HA', owner_party_name: 'Haji Aslam',
           commodity_name: 'Potato', bags: 340, since: '2026-11-01', rent_pkr: 27200,
         }],
-        unbilled_rent_pkr: 27200, draft_bills_pkr: 1500, advance_held_pkr: 5000, settle_today_pkr: 35700,
+        later_dated_pkr: 0, unbilled_rent_pkr: 27200, draft_bills_pkr: 1500, advance_held_pkr: 5000, settle_today_pkr: 35700,
       },
     });
     for (const text of ['LOT-77', '340', '27,200', '1,500', '5,000', 'To settle today', '35,700']) expect(html).toContain(text);
@@ -41,7 +41,7 @@ describe('the printed party statement', () => {
   it('says "In credit" when the store holds more than the client owes, never a minus to settle', () => {
     const html = renderPartyStatementHtml({
       ...base,
-      hisab: { as_of: '2026-12-24', goods: [], unbilled_rent_pkr: 0, draft_bills_pkr: 0, advance_held_pkr: 20000, settle_today_pkr: -8000 },
+      hisab: { as_of: '2026-12-24', goods: [], later_dated_pkr: 12000, unbilled_rent_pkr: 0, draft_bills_pkr: 0, advance_held_pkr: 20000, settle_today_pkr: -8000 },
     });
     expect(html).toContain('In credit today');
     expect(html).toContain('>8,000.00<');

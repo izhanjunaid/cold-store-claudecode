@@ -11,6 +11,7 @@ import {
 } from '@coldchain/shared';
 import { partyBalances, signedBalance } from '../accounting/ledger';
 import { previewRentPeriodBill } from './invoice.builder';
+import { arBalances, peshgiOutstanding } from './receivables';
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -18,6 +19,10 @@ type Db = PrismaClient | Prisma.TransactionClient;
  * What a client pays to be clear today: what the books say he owes (`totalOwed`, the statement's
  * own figure), plus what is not in the books yet (rent on goods still in the room, bills not
  * finalised), less the advances held for him. Reads only; nothing is billed.
+ *
+ * Everything posted counts, whatever date it carries. A truck booked for tomorrow and paid today
+ * has its bill dated tomorrow and its cash today: stop at today and a client who is clear reads
+ * as in credit. What the statement leaves out for its date is its own line (`later_dated_pkr`).
  *
  * Rent is priced exactly as his month-end bill would price it, and a draft of that bill already
  * counts as billed (rentBilledPerUnit), so the two are never both in the sum. Charges added at
@@ -67,6 +72,8 @@ export async function hisabToday(
     _sum: { totalPkr: true },
   });
   const advances = await partyBalances(db, { facilityId, book, partyId, accounts: [SYSTEM_ACCOUNTS.CUSTOMER_ADVANCES] });
+  const receivable = (await arBalances(db, { facilityId, book, partyId })).get(partyId) ?? 0;
+  const owed = round2(receivable + (await peshgiOutstanding(db, { facilityId, book, partyId })));
 
   const unbilledRent = sumMoney(goods.map((g) => g.rent_pkr));
   const draftBills = round2(Number(drafts._sum.totalPkr ?? 0));
@@ -74,9 +81,10 @@ export async function hisabToday(
   return {
     as_of: today,
     goods,
+    later_dated_pkr: round2(owed - args.totalOwed),
     unbilled_rent_pkr: unbilledRent,
     draft_bills_pkr: draftBills,
     advance_held_pkr: advanceHeld,
-    settle_today_pkr: round2(args.totalOwed + unbilledRent + draftBills - advanceHeld),
+    settle_today_pkr: round2(owed + unbilledRent + draftBills - advanceHeld),
   };
 }

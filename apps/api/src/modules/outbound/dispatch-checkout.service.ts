@@ -566,6 +566,7 @@ export class DispatchCheckoutService {
     const need = ['outbound.finalize', 'invoices.manage'];
     const usesAdvance = body.payments.some((p) => p.advance_pkr);
     if (usesAdvance || body.payments.some((p) => p.mode !== 'CREDIT')) need.push('payments.record');
+    if (usesAdvance) need.push('billing.view'); // the preview shows the advance only with it
     const missing = need.find((key) => !caller.permissions.has(key));
     if (!missing) return false;
 
@@ -788,6 +789,7 @@ export class DispatchCheckoutService {
   private async authorize(caller: CheckoutCaller, id: string, body: DispatchAndCollectRequestType): Promise<boolean> {
     const need = ['outbound.finalize', 'invoices.manage'];
     if (body.payment.advance_pkr || body.payment.mode !== 'CREDIT') need.push('payments.record');
+    if (body.payment.advance_pkr) need.push('billing.view'); // the preview shows the advance only with it
     const missing = need.find((key) => !caller.permissions.has(key));
     if (!missing) return false;
 
